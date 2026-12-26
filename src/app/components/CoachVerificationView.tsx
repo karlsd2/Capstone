@@ -191,8 +191,11 @@ export function CoachVerificationView({ actor: user, teams, applications, onChan
       "Under Review": "Your coach application is under review.",
       "Requires Correction":
         "Your application requires corrections. Review the official remarks and resubmit.",
-      Approved:
-        "Your coach application was approved. Your Coach account is now active.",
+      Approved: current.designation === "Assistant Coach"
+        ? `Your Assistant Coach application was approved. You are now assigned to ${current.teamName}.`
+        : current.teamType === "new"
+          ? `Your Head Coach application was approved. ${current.teamName} was created and assigned to you.`
+          : "Your Head Coach application was approved. Your Coach account is now active.",
       Rejected:
         "Your coach application was not approved. Review the official remarks for details.",
     };

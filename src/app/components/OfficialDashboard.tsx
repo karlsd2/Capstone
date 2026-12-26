@@ -10,10 +10,10 @@ import { useTournamentCatalog } from "../lib/tournamentCatalog"
 import { drawSettingsKey, type DivisionDrawSettings, type TournamentDrawSettings } from "../lib/competitionDraw"
 import { defaultMedalWeights, resultsKey, type MedalWeights, type ResultBook } from "../lib/competitionResults"
 import { draftScheduleKey, readScheduleData, scheduleDivisions, scheduleSource, type ScheduleDraft } from "../lib/matchSchedule"
-import { ManageStaff, StaffList } from "./CoachingStaff"
+import { StaffList } from "./CoachingStaff"
 import { rosterForTeam, teamRecords } from "../lib/rosters"
 import { beltRankOption } from "../lib/beltRanks"
-import { coachingStaff, newTeam, type Team } from "../lib/teams"
+import { coachingStaff, type Team } from "../lib/teams"
 import { useEffect, useRef, useState } from "react"
 import { registrationStorageKey } from "../lib/registrations"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet"
@@ -662,9 +662,7 @@ function TeamMedals({ team }: { team: Team }) {
   )
 }
 
-function TeamDetails({ team, registrations, applications, onSave, onClose }: {
-  applications: CoachApplication[]
-  onSave: (team: Team) => void
+function TeamDetails({ team, registrations, onClose }: {
   team: Team
   registrations: Registration[]
   onClose: () => void
@@ -697,7 +695,11 @@ function TeamDetails({ team, registrations, applications, onSave, onClose }: {
           <span className="font-semibold">Medals</span>
           <TeamMedals team={team} />
         </div>
-        <ManageStaff team={team} coaches={teamCoaches(applications)} onSave={onSave} />
+        <section className="border-t border-gray-200 pt-4">
+          <h3 className="mb-2 text-sm font-semibold">Coaching staff</h3>
+          <StaffList team={team} />
+          <p className="mt-3 text-xs text-gray-500">Assistant Coaches join through the coach application workflow and appear here after official approval.</p>
+        </section>
         <section className="border-t border-gray-200 pt-4">
           <h3 className="mb-2 text-sm font-semibold">Athlete roster</h3>
           {!team.athletes && <p className="text-sm text-gray-500">No athletes yet.</p>}
@@ -734,94 +736,19 @@ function TeamDetails({ team, registrations, applications, onSave, onClose }: {
   )
 }
 
-function AddTeamDialog({ teams, applications, onAdd, onClose }: {
+function TeamsView({ teams, registrations }: {
   teams: Team[]
-  applications: CoachApplication[]
-  onAdd: (team: Team) => void
-  onClose: () => void
-}) {
-  const [error, setError] = useState("")
-  const coaches = teamCoaches(applications)
-  const [nameInput, setNameInput] = useState("")
-  const [coachEmail, setCoachEmail] = useState("")
-  const fieldStyle = "mt-1.5 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
-
-  function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    const name = String(data.get("team") ?? "").trim().replace(/\s+/g, " ")
-    if (!name) {
-      setError("Enter a team or club name.")
-      return
-    }
-    if (teams.some(team => team.name.toLowerCase() === name.toLowerCase())) {
-      setError("A team with this name is already registered.")
-      return
-    }
-    const coach = coaches.get(coachEmail)
-    if (!coach) return
-    onAdd({ ...newTeam(teams, name, { name: coach, email: coachEmail }), createdAt: new Date() })
-  }
-
-  return (
-    <Dialog open onOpenChange={open => { if (!open) onClose() }}>
-      <DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto rounded-2xl bg-white text-gray-900">
-        <div>
-          <DialogTitle className="text-xl font-bold">Add Team</DialogTitle>
-          <DialogDescription className="mt-1 text-gray-600">
-            Assign an approved head coach to manage the team and its roster.
-          </DialogDescription>
-        </div>
-        <form onSubmit={submit} className="min-w-0 space-y-5 text-sm">
-          <div>
-            <label htmlFor="team-name" className="font-medium">Team or club name</label>
-            <input id="team-name" name="team" value={nameInput} className={fieldStyle} required maxLength={100}
-              aria-invalid={!!error} aria-describedby={error ? "team-error" : undefined}
-              onChange={e => { setNameInput(e.target.value); setError("") }} />
-            {error && <p id="team-error" role="alert" className="mt-1 text-sm text-red-700">{error}</p>}
-          </div>
-          <label className="block font-medium">Head Coach
-            <select name="coach" className={fieldStyle} value={coachEmail} required
-              onChange={event => setCoachEmail(event.target.value)}>
-              <option value="" disabled>Select an approved coach</option>
-              {[...coaches].map(([email, name]) => (
-                <option key={email} value={email}>{name} · {email}</option>
-              ))}
-            </select>
-          </label>
-          {!coaches.size && <p role="status">No approved coaches are available.</p>}
-          <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
-            <button type="button" onClick={onClose} className="rounded-lg border border-gray-200 px-4 py-2 hover:bg-gray-50">Cancel</button>
-            <button type="submit" disabled={!coaches.size} className="rounded-lg bg-green-700 px-4 py-2 font-medium text-white hover:bg-green-800 disabled:opacity-50">Add Team</button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function TeamsView({ teams, applications, registrations, onSave }: {
-  teams: Team[]
-  applications: CoachApplication[]
   registrations: Registration[]
-  onSave: (team: Team) => void
 }) {
   const [search, setSearch] = useState("")
-  const [selectedId, setSelected] = useState<number | "new" | null>(null)
-  const selected = selectedId === "new" ? "new" : teams.find(team => team.id === selectedId)
+  const [selectedId, setSelected] = useState<number | null>(null)
+  const selected = teams.find(team => team.id === selectedId)
   const [notice, setNotice] = useState("")
   const query = search.trim().toLowerCase()
   const filtered = teams.filter(team =>
     [team.name, team.location, ...coachingStaff(team).map(coach => coach.name)]
       .some(value => value?.toLowerCase().includes(query))
   )
-
-  function addTeam(team: Team) {
-    onSave(team)
-    setSearch("")
-    setSelected(null)
-    setNotice(`${team.name} added to Teams.`)
-  }
 
   return (
     <div className="space-y-5">
@@ -830,10 +757,7 @@ function TeamsView({ teams, applications, registrations, onSave }: {
           <h1 className="text-2xl font-bold text-zinc-900 sm:text-3xl">Teams</h1>
           <p className="mt-1 text-sm text-zinc-600">Browse team rosters, coaching staff, and competition records.</p>
         </div>
-        <button type="button" onClick={() => setSelected("new")}
-          className="inline-flex items-center gap-2 rounded-lg role-primary-bg role-primary-bg-hover px-4 py-2 text-sm font-semibold text-white">
-          <Plus aria-hidden="true" className="size-4" /> Add team
-        </button>
+        <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-zinc-600">Teams are created by verified Head Coaches.</p>
       </header>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white p-4">
         <label className="relative block w-full max-w-md">
@@ -890,10 +814,8 @@ function TeamsView({ teams, applications, registrations, onSave }: {
           {search && <button type="button" onClick={() => setSearch("")} className="mt-3 font-medium role-primary-text hover:underline">Clear search</button>}
         </div>
       )}
-      {selected === "new" ? (
-        <AddTeamDialog teams={teams} applications={applications} onAdd={addTeam} onClose={() => setSelected(null)} />
-      ) : selected && (
-        <TeamDetails applications={applications} onSave={onSave} team={selected} registrations={registrations} onClose={() => setSelected(null)} />
+      {selected && (
+        <TeamDetails team={selected} registrations={registrations} onClose={() => setSelected(null)} />
       )}
     </div>
   )
@@ -1681,9 +1603,7 @@ export function OfficialDashboard({
         return (
           <TeamsView
             teams={teams}
-            applications={applications}
             registrations={registrations}
-            onSave={onSaveTeam}
           />
         )
       case "reports":

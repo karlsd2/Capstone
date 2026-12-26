@@ -297,6 +297,7 @@ export function CoachApplicationPortal({
 
   const validate = () => {
     if (step === 3 && designationError) return designationError;
+    if (step === 3 && draft.teamType === "new" && draft.designation !== "Head Coach") return "A new team must be proposed by a Head Coach. Assistant Coaches must apply to an existing team.";
     if (step === 1 && (!draft.fullName.trim() || !draft.email.trim() || !draft.contact.trim() || !draft.address.trim())) return "Complete all required personal information.";
     if (step === 1) return emailError();
     if (step === 2 && (!draft.licenseNumber.trim() || !draft.issuingOrganization.trim() || !draft.experience.trim() || !draft.certificate)) return "Complete the coaching credentials and attach the certificate.";
@@ -526,9 +527,16 @@ export function CoachApplicationPortal({
                         {selectedTeam && <span className="mt-2 block text-xs font-normal text-zinc-600">Head Coach · {selectedTeam.headCoach.name}</span>}
                       </label>
                     ) : <Field label="Proposed team name" value={draft.teamName} onChange={value => update("teamName", value)} />}
-                    <DesignationSelect value={draft.designation} onChange={role => { update("designation", role); setError(""); }} error={designationError} />
-                    {draft.teamType === "new" && draft.designation === "Assistant Coach" && (
-                      <p className="text-sm text-green-800 sm:col-span-2">An official can approve your application once the team has a Head Coach.</p>
+                    {draft.teamType === "new" ? (
+                      <label className="block text-sm font-semibold text-zinc-700">Coaching designation
+                        <div className="mt-2 rounded-xl border border-green-200 bg-green-50 px-3 py-2.5 font-normal text-green-900">Head Coach</div>
+                        <span className="mt-2 block text-xs font-normal text-zinc-600">Only a Head Coach can propose and create a new team.</span>
+                      </label>
+                    ) : (
+                      <DesignationSelect value={draft.designation} onChange={role => { update("designation", role); setError(""); }} error={designationError} />
+                    )}
+                    {draft.teamType === "existing" && draft.designation === "Assistant Coach" && (
+                      <p className="text-sm text-green-800 sm:col-span-2">Select the team you want to join. An official reviews the application and adds you after approval.</p>
                     )}
                     <Field label="Team location" value={draft.teamLocation} onChange={value => update("teamLocation", value)} />
                     <div className="sm:col-span-2">
