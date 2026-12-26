@@ -12,7 +12,7 @@ import { CoachRankings, CoachResults, CoachTeamAnalytics, TeamResultList, useTea
 import { useTournamentCatalog } from "../lib/tournamentCatalog";
 import { tournamentDates } from "./TournamentDialog";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { mockTeams, teamCoach, type Team } from "../lib/teams";
+import { findTeam, mockTeams, newTeam, teamCoach, type Team } from "../lib/teams";
 import { requestsForTeam, rosterForTeam, saveRosterRequests, type RosterJoinRequest } from "../lib/rosters";
 import { StaffPanel } from "./CoachingStaff";
 import {
@@ -31,6 +31,7 @@ import type { AuthUser, UserRole } from "./LoginPage";
 import { readAthleteProfile, reviewAthleteBeltClaim } from "../lib/athleteProfiles";
 import { readCoachProfile, removeCoachProfileAvatar, saveCoachProfileAvatar } from "../lib/coachProfiles";
 import { BeltBadge } from "./BeltBadge";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -296,7 +297,7 @@ function DashboardView({ openCalendar, setView, pendingCount, requests, coachNam
 
 // ─── MY TEAM VIEW ─────────────────────────────────────────────────────────────
 
-function TeamView({ onViewRoster, onSave, coachName, avatarUrl }: { onViewRoster: () => void; onSave?: (team: Team) => void; coachName: string; avatarUrl?: string }) {
+function TeamView({ onViewRoster, onSave, onCreateTeam, coachName, avatarUrl }: { onViewRoster: () => void; onSave?: (team: Team) => void; onCreateTeam?: () => void; coachName: string; avatarUrl?: string }) {
   const team = useContext(TeamContext);
   const { teamInfo, roster, registrations } = useCoachTeam();
   const [editing, setEditing] = useState(false);
@@ -316,12 +317,18 @@ function TeamView({ onViewRoster, onSave, coachName, avatarUrl }: { onViewRoster
             ? "Manage your team profile and contact details."
             : "View your team profile and contact details. Your Head Coach can edit them."}</p>
         </div>
-        {onSave && <button
-          onClick={() => { setSaved(false); setEditing(!editing); }}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${editing ? "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50" : "role-primary-bg role-primary-bg-hover text-white"}`}
-        >
-          {editing ? <><X className="w-4 h-4" />Cancel</> : <><Pencil className="w-4 h-4" />Edit Profile</>}
-        </button>}
+        <div className="flex flex-wrap gap-2">
+          {onCreateTeam && <button type="button" onClick={onCreateTeam}
+            className="rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">
+            Create another team
+          </button>}
+          {onSave && <button
+            onClick={() => { setSaved(false); setEditing(!editing); }}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${editing ? "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50" : "role-primary-bg role-primary-bg-hover text-white"}`}
+          >
+            {editing ? <><X className="w-4 h-4" />Cancel</> : <><Pencil className="w-4 h-4" />Edit Profile</>}
+          </button>}
+        </div>
       </div>
       {saved && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">Team profile saved.</p>}
 
@@ -1028,8 +1035,48 @@ function Sidebar({
 
 // ─── Main Export ──────────────────────────────────────────────────────────────
 
+function CreateTeamDialog({ teams, coach, onCreate, onClose }: {
+  teams: Team[]
+  coach: { name: string; email: string }
+  onCreate: (team: Team) => void
+  onClose: () => void
+}) {
+  const [name, setName] = useState("")
+  const [location, setLocation] = useState("")
+  const [error, setError] = useState("")
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const normalized = name.trim().replace(/\s+/g, " ")
+    if (!normalized) return setError("Enter a team or club name.")
+    if (findTeam(teams, normalized)) return setError("A team with this name already exists.")
+    onCreate({ ...newTeam(teams, normalized, coach, location.trim()), createdAt: new Date() })
+  }
+  return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
+    <DialogContent className="max-w-lg rounded-2xl bg-white text-zinc-900">
+      <DialogTitle>Create another team</DialogTitle>
+      <DialogDescription>As a verified Head Coach, you can create and manage another team. You will be assigned as its Head Coach.</DialogDescription>
+      <form onSubmit={submit} className="mt-4 space-y-4">
+        <label className="block text-sm font-semibold">Team or club name
+          <input value={name} onChange={event => { setName(event.target.value); setError("") }} required maxLength={100}
+            className="mt-1.5 w-full rounded-xl border border-zinc-200 px-3 py-2.5 font-normal outline-none focus:border-emerald-600" />
+        </label>
+        <label className="block text-sm font-semibold">Location
+          <input value={location} onChange={event => setLocation(event.target.value)} maxLength={120}
+            className="mt-1.5 w-full rounded-xl border border-zinc-200 px-3 py-2.5 font-normal outline-none focus:border-emerald-600" />
+        </label>
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        <div className="flex justify-end gap-2 border-t border-zinc-100 pt-4">
+          <button type="button" onClick={onClose} className="rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-semibold">Cancel</button>
+          <button type="submit" className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">Create team</button>
+        </div>
+      </form>
+    </DialogContent>
+  </Dialog>
+}
+
 export function CoachDashboard({ teams, onSaveTeam, user, onLogout, onRoleSwitch }: CoachDashboardProps) {
   const [teamId, setTeamId] = useState<number>();
+  const [createTeamOpen, setCreateTeamOpen] = useState(false);
   const email = user.email.trim().toLowerCase();
   const avatarUrl = readCoachProfile(email)?.avatarDataUrl;
   const { tournaments } = useTournamentCatalog();
@@ -1095,7 +1142,9 @@ export function CoachDashboard({ teams, onSaveTeam, user, onLogout, onRoleSwitch
     switch (view) {
       case "dashboard": return designation ? <DashboardView openCalendar={(day, tournamentId) => setPage({ view: "event-calendar", day, tournamentId })} requests={requests} setView={setView} pendingCount={pendingCount} coachName={user.name || user.email} avatarUrl={avatarUrl} />
         : <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">Your coach account has no assigned team. You can still browse tournaments and published schedules.</p>;
-      case "team": return designation ? <TeamView onViewRoster={() => setView("athletes")} onSave={isHeadCoach ? onSaveTeam : undefined} coachName={user.name || user.email} avatarUrl={avatarUrl} />
+      case "team": return designation ? <TeamView onViewRoster={() => setView("athletes")} onSave={isHeadCoach ? onSaveTeam : undefined}
+        onCreateTeam={isHeadCoach ? () => setCreateTeamOpen(true) : undefined}
+        coachName={user.name || user.email} avatarUrl={avatarUrl} />
         : <p>No team is assigned to your account.</p>;
       case "athletes": return designation ? <AthletesView coach={user.name || user.email} onReviewRequests={() => setView("join-requests")} /> : <p>No team roster is assigned to your account.</p>;
       case "join-requests": return designation ? <JoinRequestsView key={activeTeam.id} requests={requests} onSave={isHeadCoach ? (id, status) => {
@@ -1198,6 +1247,10 @@ export function CoachDashboard({ teams, onSaveTeam, user, onLogout, onRoleSwitch
               </label>
             )}
             <TeamContext.Provider key={activeTeam.id} value={activeTeam}>{renderView()}</TeamContext.Provider>
+            {createTeamOpen && isHeadCoach && <CreateTeamDialog teams={teams}
+              coach={{ name: user.name || user.email, email }}
+              onCreate={team => { onSaveTeam(team); setTeamId(team.id); setCreateTeamOpen(false); setPage({ view: "team" }); }}
+              onClose={() => setCreateTeamOpen(false)} />}
           </div>
         </main>
       </div>

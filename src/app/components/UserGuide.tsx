@@ -75,11 +75,11 @@ const topics: Record<Exclude<Audience, "coach">, Topic[]> = {
   application: [
     ["Apply for coaching access",
       "Enter sample personal details and coaching credentials. Attach a sample certificate.",
-      "Under Team Affiliation, select an existing club or propose a new team. Choose your designation and attach an affiliation document.",
+      "Under Team Affiliation, select an existing club to apply as an Assistant Coach, or propose a new team as a Head Coach. Attach an affiliation document.",
       "Complete your account details, review the application and submit it. Keep the reference number to track the decision."],
     ["Choose the right team and designation",
       "Check the existing teams first. Each club has one Head Coach and can have multiple Assistant Coaches.",
-      "For a new club, approval of the Head Coach application creates the team. An Assistant Coach can be approved once that team has a Head Coach."],
+      "For a new club, approval of the Head Coach application creates the team. Assistant Coach applications must name an existing team and are added only after official approval."],
     status,
   ],
   athlete: [
@@ -114,7 +114,7 @@ const topics: Record<Exclude<Audience, "coach">, Topic[]> = {
       "Choose a report type and check the row count before selecting Download CSV. The export uses the current filters."],
     ["Verify coaches and team assignments",
       "Open Coaches, filter by Pending and choose View application. Check credentials, designation and team affiliation.",
-      "Review the confirmation before approving. A new Head Coach proposal creates a team. An existing team can have only one Head Coach and multiple Assistant Coaches.",
+      "Review the confirmation before approving. A new Head Coach proposal creates a team. Existing-team applications add the coach after approval, with one Head Coach and multiple Assistant Coaches allowed per team.",
       "Include remarks when requesting corrections or rejecting an application."],
     ["Run a belt promotion",
       "In Belt Promotions, enter the event details and choose Create event and open applications.",
