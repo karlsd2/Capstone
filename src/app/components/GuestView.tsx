@@ -14,7 +14,7 @@ import { useEffect, useState } from "react";
 import {
   Trophy, Calendar, BarChart2, Users, Menu, X, ChevronRight,
   ChevronDown,
-  Search, MapPin, Clock, ArrowRight, LogIn,
+  Search, MapPin, ArrowRight, LogIn,
   UserPlus, Megaphone, ShieldCheck, Medal, BriefcaseBusiness,
 } from "lucide-react";
 import { readCoachSettings } from "../lib/coachSettings";
@@ -28,7 +28,7 @@ import { UserGuide } from "./UserGuide";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type GuestPage = "home" | "tournaments" | "event-calendar" | "schedule" | "results" | "rankings" | "teams" | "athletes" | "announcements" | "coach-apply" | "coach-status";
+type GuestPage = "home" | "tournaments" | "event-calendar" | "schedule" | "results" | "rankings" | "teams" | "announcements" | "coach-apply" | "coach-status";
 
 interface GuestViewProps {
   teams: Team[];
@@ -69,7 +69,6 @@ const navLinks: { id: GuestPage; label: string }[] = [
   { id: "results", label: "Results" },
   { id: "rankings", label: "Rankings" },
   { id: "teams", label: "Teams" },
-  { id: "athletes", label: "Athletes" },
   { id: "announcements", label: "Announcements" },
 ];
 
@@ -216,7 +215,7 @@ function Footer({ setPage }: { setPage: (p: GuestPage) => void }) {
           <div>
             <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500">Community</p>
             <div className="space-y-2.5">
-              {(["rankings", "teams", "athletes"] as GuestPage[]).map((p) => (
+              {(["rankings", "teams"] as GuestPage[]).map((p) => (
                 <button key={p} onClick={() => setPage(p)} className="block text-sm capitalize text-zinc-400 transition-colors hover:text-white">
                   {p.charAt(0).toUpperCase() + p.slice(1)}
                 </button>
@@ -1079,11 +1078,11 @@ function ResultsFilterField({ label, value, onChange, options, placeholder, form
   </label>;
 }
 
-function ResultsPage() {
+function ResultsPage({ initialTournament }: { initialTournament?: string }) {
   const { tournaments: catalog } = useTournamentCatalog();
   const titles = new Map(catalog.map(item => [item.id, item.name]));
   const [search, setSearch] = useState("");
-  const [tournamentFilter, setTournamentFilter] = useState("");
+  const [tournamentFilter, setTournamentFilter] = useState(initialTournament ?? "");
   const [eventFilter, setEventFilter] = useState("");
   const [ageFilter, setAgeFilter] = useState("");
   const [genderFilter, setGenderFilter] = useState("");
@@ -1317,7 +1316,6 @@ function TeamsPage({ teams }: { teams: Team[] }) {
   );
 }
 
-// ─── ATHLETES PAGE ────────────────────────────────────────────────────────────
 
 function PublishedRoster({ names }: { names: string[] }) {
   if (!names.length) return null;
@@ -1329,104 +1327,11 @@ function PublishedRoster({ names }: { names: string[] }) {
   </>;
 }
 
-function AthletesPage({ teams, onRankings, initialTournament }: { teams: Team[]; onRankings: () => void; initialTournament?: string }) {
-  const directory = publicAthletes(teams);
-  const { tournaments } = useTournamentCatalog();
-  const titles = new Map(tournaments.map(item => [item.id, item.name]));
-  const [search, setSearch] = useState("");
-  const [tournament, setTournament] = useState(initialTournament ?? "");
-  const publications = Object.entries(readPublishedResults())
-    .filter(([, event]) => event.outcomes.length || event.placements.length)
-    .sort(([, a], [, b]) => b.publishedAt.localeCompare(a.publishedAt));
-  const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = publications
-    .filter(([id]) => !tournament || id === tournament)
-    .map(([id, event]) => {
-      const matches = (row: { athlete: string; team: string; division: string; athleteId?: string }) => {
-        if (!directory.visible(row)) return false;
-        const searchable = `${row.athlete} ${row.team} ${row.division}`.toLowerCase();
-        return terms.every(term => searchable.includes(term));
-      };
-      return { id, ...event, tournament: titles.get(id) ?? event.tournament, placements: event.placements.filter(matches), outcomes: event.outcomes.filter(matches) };
-    }).filter(event => event.placements.length || event.outcomes.length);
-
-  return (
-    <div className="mx-auto max-w-7xl space-y-5 px-4 py-10 sm:px-6 lg:px-8">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-zinc-950">Athlete Results</h1>
-          <p className="mt-1 text-sm text-zinc-600">Find athletes’ published placements, match outcomes, and performance scores.</p>
-        </div>
-        <button type="button" onClick={onRankings} className="rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm font-semibold text-red-800 hover:bg-red-50">
-          View published rankings
-        </button>
-      </header>
-      <section className="grid gap-4 rounded-2xl border border-zinc-200 border-t-4 border-t-red-700 bg-white p-5 sm:grid-cols-2">
-        <label className="text-sm font-semibold text-zinc-800">
-          Search by athlete, team, or division
-          <input type="search" value={search} onChange={event => setSearch(event.target.value)}
-            className="mt-2 block w-full rounded-lg border border-zinc-300 px-3 py-2 font-normal focus:outline-red-700" />
-        </label>
-        <label className="text-sm font-semibold text-zinc-800">
-          Tournament
-          <select value={tournament} onChange={event => setTournament(event.target.value)}
-            className="mt-2 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 font-normal">
-            <option value="">All tournaments</option>
-            {publications.map(([id, event]) => <option key={id} value={id}>{titles.get(id) ?? event.tournament}</option>)}
-          </select>
-        </label>
-      </section>
-
-      {shown.length === 0 && <p role="status" className="rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-600">
-        {publications.length ? "No published athlete results match these filters." : "No athlete results have been published yet."}
-      </p>}
-      <Paginated count={shown.length} filters={[search, tournament]}>{(start, end) => (<>
-        {shown.slice(start, end).map(event => (
-          <details key={event.id} open={terms.length > 0 || shown.length === 1 ? true : undefined}
-            className="rounded-2xl border border-zinc-200 bg-white p-5">
-            <summary className="cursor-pointer font-semibold text-zinc-950">{event.tournament}</summary>
-            <div className="grid gap-4 lg:grid-cols-2">
-            {event.placements.length > 0 && <>
-              <section className="mt-4 rounded-xl border border-zinc-200 p-4">
-              <h2 className="text-sm font-semibold text-zinc-900">Final placements</h2>
-              <Paginated count={event.placements.length} filters={[search, tournament]}>{(start, end) => (
-                <ul className="mt-2 divide-y divide-zinc-100">
-                  {event.placements.slice(start, end).map((row, index) => <li key={index} className="flex flex-wrap justify-between gap-2 py-2.5 text-sm">
-                    <div><p className="font-medium text-zinc-900">{row.athlete}</p><p className="text-zinc-600">{row.team}</p><p className="text-zinc-600">{row.division}</p></div>
-                    <span className="font-semibold text-red-800">Place {row.place} · {row.points} points earned</span>
-                  </li>)}
-                </ul>
-              )}</Paginated>
-              </section>
-            </>}
-            {event.outcomes.length > 0 && <>
-              <section className="mt-4 rounded-xl border border-zinc-200 p-4">
-              <h2 className="text-sm font-semibold text-zinc-900">Match and performance results</h2>
-              <Paginated count={event.outcomes.length} filters={[search, tournament]}>{(start, end) => (
-                <ul className="mt-2 divide-y divide-zinc-100">
-                  {event.outcomes.slice(start, end).map((row, index) => <li key={index} className="flex flex-wrap justify-between gap-2 py-2.5 text-sm">
-                    <div><p className="font-medium text-zinc-900">{row.athlete}</p><p className="text-zinc-600">{row.team} · {row.division} · {row.round}</p></div>
-                    <span className="text-zinc-700">{row.event === "Kyorugi"
-                      ? `${row.won ? "Win" : "Loss"} vs. ${row.opponent} (${row.scores.join("–")})`
-                      : `Score ${row.score}`}</span>
-                  </li>)}
-                </ul>
-              )}</Paginated>
-              </section>
-            </>}
-            </div>
-          </details>
-        ))}
-      </>)}</Paginated>
-    </div>
-  );
-}
-
 // ─── ANNOUNCEMENTS PAGE ───────────────────────────────────────────────────────
 
 type CompetitionUpdate = {
   id: string; title: string; date: string; category: "Schedule" | "Results" | "Rankings";
-  page: "schedule" | "athletes" | "rankings"; tournamentId?: string;
+  page: "schedule" | "results" | "rankings"; tournamentId?: string;
 };
 
 function publishedCompetitionUpdates(): CompetitionUpdate[] {
@@ -1439,7 +1344,7 @@ function publishedCompetitionUpdates(): CompetitionUpdate[] {
     .filter(([, event]) => event.outcomes.length || event.placements.length)
     .map(([id, event]): CompetitionUpdate => ({
       id: `results:${id}`, title: `${event.tournament} results published`,
-      date: event.publishedAt, category: "Results", page: "athletes", tournamentId: id,
+      date: event.publishedAt, category: "Results", page: "results", tournamentId: id,
     }));
   const ranking = readPublishedRankings();
   const updates = [...schedules, ...results];
@@ -1525,10 +1430,9 @@ export function GuestView({ teams, onLogin, onAthleteRegister }: GuestViewProps)
       case "tournaments": return <TournamentsPage openTournament={openTournament} />;
       case "event-calendar": return <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8"><EventCalendar key={tournamentId ?? initialDate ?? "all"} initialDate={initialDate} audience="guest" initialTournament={tournamentId} onSchedule={(id) => openTournament("schedule", id)} /></div>;
       case "schedule": return <SchedulePage key={tournamentId ?? initialDate ?? "all"} initialDate={initialDate} tournamentId={tournamentId} />;
-      case "results": return <ResultsPage />;
+      case "results": return <ResultsPage key={tournamentId ?? "all"} initialTournament={tournamentId} />;
       case "rankings": return <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8"><PublishedRankings /></div>;
       case "teams": return <TeamsPage teams={teams.filter(team => readCoachSettings(team.headCoach.email).showTeamProfile)} />;
-      case "athletes": return <AthletesPage teams={teams} key={tournamentId ?? "all"} initialTournament={tournamentId} onRankings={() => setPage("rankings")} />;
       case "announcements": return <AnnouncementsPage openUpdate={openUpdate} />;
       case "coach-apply": return <CoachApplicationPortal existingTeams={teams} onLogin={onLogin} initialMode="apply" onBack={() => setPage("home")} />;
       case "coach-status": return <CoachApplicationPortal existingTeams={teams} onLogin={onLogin} initialMode="status" onBack={() => setPage("home")} />;

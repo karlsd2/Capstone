@@ -54,7 +54,7 @@ const topics: Record<Exclude<Audience, "coach">, Topic[]> = {
       "Choose Brackets for published Kyorugi draws. Poomsae performances appear in the schedule."],
     ["Look up a team or athlete",
       "In Teams, search by club, coach or location and choose View Team.",
-      "In Athletes, search for a competitor to see published placements and performances. Open Rankings for standings."],
+      "In Results, search for a competitor to see match outcomes and performance scores. Open Rankings for standings."],
     accounts, status,
   ],
   access: [
