@@ -18,8 +18,6 @@ import {
   UserPlus, Megaphone, ShieldCheck, Medal, BriefcaseBusiness,
 } from "lucide-react";
 import { readCoachSettings } from "../lib/coachSettings";
-import { readAthletePreferences } from "../lib/athleteSettings";
-import { rosterForTeam } from "../lib/rosters";
 import { EventCalendar, EventCalendarPreview } from "./EventCalendar";
 import { CoachApplicationPortal } from "./CoachApplicationPortal";
 import { Brand, Logo, systemName } from "./Brand";
@@ -1222,28 +1220,7 @@ function ResultsPage({ initialTournament }: { initialTournament?: string }) {
 
 // ─── TEAMS PAGE ───────────────────────────────────────────────────────────────
 
-function publicAthletes(teams: Team[]) {
-  const hidden = new Set<string>();
-  const members = new Set<string>();
-  const identity = (team: string, id?: string) => JSON.stringify([team, id]);
-  for (const team of teams) {
-    for (const athlete of rosterForTeam(team, [])) {
-      const key = identity(team.name, athlete.athleteId);
-      members.add(key);
-      if (athlete.email && !readAthletePreferences(athlete.email).publicProfile) hidden.add(key);
-    }
-  }
-  return {
-    visible: (row: { team: string; athleteId?: string }) => !hidden.has(identity(row.team, row.athleteId)),
-    member: (row: { team: string; athleteId?: string }) => members.has(identity(row.team, row.athleteId)),
-  };
-}
-
 function TeamsPage({ teams }: { teams: Team[] }) {
-  const directory = publicAthletes(teams);
-  // Only show names already published by an official, never a private roster.
-  const published = Object.values(readPublishedResults()).flatMap(event => event.outcomes)
-    .filter(directory.visible).filter(directory.member);
   const [search, setSearch] = useState("");
   const filtered = teams.filter(
     (t) =>
@@ -1287,10 +1264,6 @@ function TeamsPage({ teams }: { teams: Team[] }) {
               <div className="space-y-1.5 text-sm">
                 <StaffList team={t} />
                 <div className="flex justify-between">
-                  <span className="text-zinc-500">Athletes</span>
-                  <span className="font-medium text-zinc-800">{t.athletes}</span>
-                </div>
-                <div className="flex justify-between">
                   <span className="text-zinc-500">Gold Medals</span>
                   <span className="flex items-center gap-1 font-medium text-yellow-600"><Medal className="size-3.5" /> {t.gold}</span>
                 </div>
@@ -1301,11 +1274,9 @@ function TeamsPage({ teams }: { teams: Team[] }) {
                 </DialogTrigger>
                 <DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto rounded-2xl bg-white text-zinc-900 [overflow-wrap:anywhere]">
                   <DialogTitle className="pr-6">{t.name}</DialogTitle>
-                  <DialogDescription>{t.location && `${t.location} · `}{t.athletes} athletes · {t.tournaments} events</DialogDescription>
+                  <DialogDescription>{t.location && `${t.location} · `}{t.tournaments} events</DialogDescription>
                   <h3 className="font-semibold">Coaching staff</h3>
                   <StaffList team={t} />
-                  {readCoachSettings(t.headCoach.email).showRoster && <PublishedRoster
-                    names={[...new Map(published.filter(row => row.team === t.name).map(row => [row.athleteId, row.athlete])).values()].sort()} />}
                 </DialogContent>
               </Dialog>
             </div>
@@ -1316,16 +1287,6 @@ function TeamsPage({ teams }: { teams: Team[] }) {
   );
 }
 
-
-function PublishedRoster({ names }: { names: string[] }) {
-  if (!names.length) return null;
-  return <>
-    <h3 className="font-semibold">Athletes with published results</h3>
-    <Paginated count={names.length}>{(start, end) =>
-      <ul className="space-y-2 text-sm">{names.slice(start, end).map((name, index) => <li key={index}>{name}</li>)}</ul>
-    }</Paginated>
-  </>;
-}
 
 // ─── ANNOUNCEMENTS PAGE ───────────────────────────────────────────────────────
 
