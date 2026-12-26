@@ -198,7 +198,7 @@ export function generateSchedule(
   if (!(first <= last)) throw new Error("The tournament needs a valid date range.");
   const activities: ScheduledActivity[] = [];
   const slots = sourceActivities(registrations, settings, drawSettings);
-  if (!slots.length) throw new Error("No approved entries can be scheduled. Kyorugi needs two per division.");
+  if (!slots.length) throw new Error("No registered entries can be scheduled. Kyorugi needs two per division.");
   for (const activity of slots) {
     const assignment = findSlot(activity);
     if (!assignment) throw new Error(`No valid slot for ${activity.id}. Increase the available hours or areas and try again.`);
@@ -266,5 +266,4 @@ export function readScheduleData<T>(key: string): Record<string, T> {
   }
 }
 
-export const publishedScheduleKey = "tkd-published-schedules";
-export const draftScheduleKey = "tkd-schedule-drafts";
+export { publishedScheduleKey, draftScheduleKey } from "./competitionStorage";

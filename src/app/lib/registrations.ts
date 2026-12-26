@@ -1,6 +1,8 @@
+import { drawSettingsKey } from "./competitionDraw"
+import { draftScheduleKey, publishedScheduleKey, resultsKey } from "./competitionStorage"
 import type { Tournament } from "../components/TournamentDialog"
 
-import { registrationIsOpen } from "./tournamentTiming"
+import { registrationIsOpen, tournamentsStorageKey } from "./tournamentTiming"
 
 export interface Registration {
   id: number
@@ -13,7 +15,7 @@ export interface Registration {
   weight: string
   age: number
   tournament: string
-  status: "pending" | "approved" | "rejected" | "correction_needed"
+  status: "removed" | "approved" | "rejected" | "correction_needed"
   submittedAt: string
   reviewedBy?: string
   reviewedAt?: string
@@ -50,7 +52,7 @@ export const registrationStorageKey = "tkd-tournament-registrations";
 export function readTournamentRegistrations(): Registration[] {
   try {
     const stored = JSON.parse(localStorage.getItem(registrationStorageKey) ?? "null");
-    return Array.isArray(stored) ? stored : [];
+    return Array.isArray(stored) ? stored.map(row => row.status === "pending" ? { ...row, status: "approved" } : row) : [];
   } catch {
     return [];
   }
@@ -60,29 +62,60 @@ export function submitTournamentRegistration(tournamentId: string, entry: Omit<R
   if (!registrationIsOpen(tournamentId, entry.tournament))
     throw new Error("Registration is closed for this tournament. Choose another open tournament.");
   const current = readTournamentRegistrations();
-  if (current.some((row) => row.status !== "rejected" &&
+  if (current.some((row) => row.status === "approved" &&
       (row.athleteId && entry.athleteId ? row.athleteId === entry.athleteId :
         row.athleteName.trim().toLowerCase() === entry.athleteName.trim().toLowerCase()) &&
       row.team === entry.team && row.tournament === entry.tournament && divisionLabel(row) === divisionLabel(entry))) {
     throw new Error("This athlete already has a registration for the selected division.");
   }
   const id = Math.max(0, ...current.map((row) => row.id)) + 1;
-  const updated: Registration[] = [...current, { ...entry, id, status: "pending", submittedAt: new Date().toISOString() }];
+  const updated: Registration[] = [...current, { ...entry, id, status: "approved", submittedAt: new Date().toISOString() }];
   localStorage.setItem(registrationStorageKey, JSON.stringify(updated));
   return updated;
 }
 
-export function reviewTournamentRegistration(entry: Registration, ownTeams: ReadonlySet<string>) {
-  const current = readTournamentRegistrations();
-  const target = current.find((row) => row.id === entry.id);
-  if (!target || target.status !== "pending" || target.submittedAt !== entry.submittedAt)
-    throw new Error("This entry is no longer pending. Reopen Athlete Registrations to refresh the list.");
+export function removeTournamentRegistration(tournamentId: string, entry: Registration, official: string,
+  reason: string, ownTeams: ReadonlySet<string>) {
+  const current = readTournamentRegistrations()
+  const target = current.find(row => row.id === entry.id && row.tournament === entry.tournament)
+  if (!target || target.status !== "approved" || target.submittedAt !== entry.submittedAt)
+    throw new Error("This registration has changed. Reopen Athlete Registrations.")
   if (ownTeams.has(target.team.trim().toLowerCase()))
-    throw new Error("Another Official must review registrations from your team.");
-  if (entry.status !== "approved" && entry.status !== "rejected")
-    throw new Error("Choose approval or rejection.");
-  const updated = current.map((row) => row.id === target.id
-    ? { ...row, status: entry.status, reviewedBy: entry.reviewedBy, reviewedAt: new Date().toISOString(), remarks: entry.remarks } : row);
-  localStorage.setItem(registrationStorageKey, JSON.stringify(updated));
-  return updated;
+    throw new Error("Another official must remove entries from your team.")
+  if (!reason.trim()) throw new Error("Enter a reason so the coach can correct the entry.")
+  const read = (key: string) => JSON.parse(localStorage.getItem(key) ?? "{}")
+  const catalog: Tournament[] = JSON.parse(localStorage.getItem(tournamentsStorageKey) ?? "[]")
+  if (!catalog.some(item => item.id === tournamentId && (item.registrationName ?? item.name) === target.tournament))
+    throw new Error("Tournament changed. Reopen Athlete Registrations.")
+  if (read(resultsKey)[tournamentId])
+    throw new Error("This tournament is unavailable or has recorded results. Registration changes are locked.")
+  const updated: Registration[] = current.map(row => row === target
+    ? { ...row, status: "removed", reviewedBy: official, reviewedAt: new Date().toISOString(), remarks: reason.trim() } : row)
+
+  // Withdraw obsolete pairings and dependent matches until the schedule is rebuilt.
+  const changes = new Map<string, unknown>()
+  const draws = read(drawSettingsKey)
+  if (draws[tournamentId]?.[divisionLabel(target)]) {
+    delete draws[tournamentId][divisionLabel(target)]
+    changes.set(drawSettingsKey, draws)
+  }
+  for (const key of [draftScheduleKey, publishedScheduleKey]) {
+    const schedules = read(key)
+    if (!schedules[tournamentId]) continue
+    delete schedules[tournamentId]
+    changes.set(key, schedules)
+  }
+  changes.set(registrationStorageKey, updated)
+  const previous = new Map<string, string>()
+  try {
+    for (const [key, value] of changes) {
+      const original = localStorage.getItem(key)!
+      localStorage.setItem(key, JSON.stringify(value))
+      previous.set(key, original)
+    }
+  } catch {
+    for (const [key, value] of previous) localStorage.setItem(key, value)
+    throw new Error("Could not save the removal. Check browser storage and try again.")
+  }
+  return updated
 }

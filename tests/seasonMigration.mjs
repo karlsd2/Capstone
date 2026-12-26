@@ -41,12 +41,12 @@ const oldEntry = {
 }
 
 const { tournamentStatus, registrationError } = await load("tournamentTiming")
-const { submitTournamentRegistration } = await load("registrations")
+const { submitTournamentRegistration, readTournamentRegistrations } = await load("registrations")
 const { createCoachApplication, updateCoachApplication, readCoachApplications } = await load("coachApplications")
 const { assignmentError, withApprovedStaff } = await load("teams")
 const { resolveAccount } = await load("mockAuth")
 const { saveRosterRequests, rosterForTeam, publishedTeamRecords } = await load("rosters")
-const { reviewTournamentRegistration, participation, divisionLabel } = await load("registrations")
+const { removeTournamentRegistration, participation, divisionLabel } = await load("registrations")
 const { generateSchedule, defaultSettings, publicScheduleRows, publishedScheduleKey, publishedAthleteSchedule } = await load("matchSchedule")
 const { createResultBook, updateOutcome, getActivityEntrants, summarizeResults, defaultMedalWeights } = await load("competitionResults")
 const { publishResults, publishedCompetitionSchedules, readPublishedResults } = await load("publishedResults")
@@ -88,6 +88,28 @@ test("approval assigns one head, multiple assistants and an accepted roster with
   }
 })
 
+test("removal invalidates only the affected schedule and allows corrected registration", t => {
+  const store = isolatedStore(t)
+  const event = { id: "cup", name: "Cup", date: "2090-09-01", endDate: "2090-09-01", status: "Registration Open" }
+  store.write(catalog, [event])
+  const entry = { ...oldEntry, tournament: event.name, status: "pending" }
+  store.write(registrations, [entry])
+  assert.equal(readTournamentRegistrations()[0].status, "approved")
+  for (const key of [drafts, publishedScheduleKey]) store.write(key, { cup: { activities: [] }, other: {} })
+  store.write(draws, { cup: { [divisionLabel(entry)]: {}, otherDivision: {} } })
+  const remove = (reason = "Wrong weight") => removeTournamentRegistration(event.id, entry, "Official", reason, new Set())
+  assert.throws(() => remove("  "), /reason/)
+  store.write(results, { cup: { outcomes: { one: {} } } })
+  assert.throws(() => remove(), /locked/)
+  assert.ok(store.read(publishedScheduleKey).cup)
+  store.write(results, {})
+  assert.equal(remove()[0].remarks, "Wrong weight")
+  for (const key of [drafts, publishedScheduleKey]) assert.deepEqual(store.read(key), { other: {} })
+  assert.deepEqual(store.read(draws), { cup: { otherDivision: {} } })
+  assert.equal(submitTournamentRegistration(event.id, entry).at(-1).status, "approved")
+  assert.throws(() => submitTournamentRegistration(event.id, entry), /already/)
+})
+
 test("registration, both draws, schedule, results, medal and belt totals, and independent publications", t => {
   const store = isolatedStore(t)
   const event = { id: "test-cup", name: "Test Cup", registrationName: "Original Cup", date: "2090-09-01",
@@ -98,11 +120,16 @@ test("registration, both draws, schedule, results, medal and belt totals, and in
     const entry = { athleteName: i < 2 ? "Same Name" : "Athlete " + i, athleteId: "id-" + i,
       tournament: event.registrationName, team: "Test Club", age: 22, coach: "Test Coach",
       division: i < 4 ? "Kyorugi / Senior" : "Poomsae / Senior", weight: "-68kg", belt: i < 4 ? "Red Belt" : "Blue Belt" }
-    const pending = submitTournamentRegistration(event.id, entry).at(-1)
-    const review = { ...pending, status: i === 6 ? "rejected" : "approved" }
-    assert.throws(() => reviewTournamentRegistration(review, new Set(["test club"])), /Another Official/)
-    entries = reviewTournamentRegistration(review, new Set())
-    assert.throws(() => reviewTournamentRegistration(review, new Set()), /no longer pending/)
+    entries = submitTournamentRegistration(event.id, entry)
+    const registered = entries.at(-1)
+    assert.equal(registered.status, "approved")
+    if (i === 6) {
+      const remove = teams => removeTournamentRegistration(event.id, registered, "Official", "Wrong division", teams)
+      assert.throws(() => remove(new Set(["test club"])), /Another official/)
+      entries = remove(new Set())
+      assert.equal(entries.at(-1).status, "removed")
+      assert.throws(() => remove(new Set()), /changed/)
+    }
   }
   assert.equal(participation(event, entries).athletes, 6)
   const draw = { [divisionLabel(entries[0])]: { seedOrder: [4, 3, 2, 1] }, [divisionLabel(entries[4])]: { forms: ["Koryo"] } }
@@ -283,7 +310,7 @@ test("an earlier installation with no version marker keeps user changes and publ
   initializeSeason(store)
   store.delete(seasonVersionKey)
   const entries = store.read(registrations)
-  const entry = entries.find(item => item.status === "pending")
+  const entry = entries.find(item => item.status === "removed")
   entry.status = "approved"
   entry.reviewedBy = "Local official"
   store.write(registrations, entries)

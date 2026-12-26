@@ -58,7 +58,7 @@ export function CoachTournaments({ initialId, team, onCalendar, onRegister, onSc
               <p className="flex items-center gap-2"><CalendarDays aria-hidden="true" className="size-4 shrink-0" />{tournamentDates(event)}</p>
               <p className="flex items-center gap-2"><MapPin aria-hidden="true" className="size-4 shrink-0" />{event.venue}</p>
               {registrationPeriod(event) && <p>Registration · {registrationPeriod(event)}</p>}
-              {team && <p>{entries.length} team {entries.length === 1 ? "entry" : "entries"} · {entries.filter(entry => entry.status === "approved").length} approved</p>}
+              {team && <p>{entries.length} team {entries.length === 1 ? "entry" : "entries"} · {entries.filter(entry => entry.status === "approved").length} registered</p>}
             </div>
             <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
               <button type="button" className={secondary} onClick={() => setSelectedId(event.id)}>View details</button>

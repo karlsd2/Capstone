@@ -75,7 +75,7 @@ export function CoachRegistrations({ team, coach, initialTournamentId, onTournam
     }
     const entryBelt = knownBelt ? belt : beltInput.trim();
     if (!entryBelt) {
-      setError("Enter the athlete’s current belt for official review.");
+      setError("Enter the athlete’s current belt.");
       return;
     }
     try {
@@ -86,7 +86,7 @@ export function CoachRegistrations({ team, coach, initialTournamentId, onTournam
       }));
       setReviewTournamentId(tournament.id);
       setStatus("all");
-      setNotice(athlete.name + " was submitted for official review.");
+      setNotice(athlete.name + " is registered for " + tournament.name + ".");
       setAthleteId("");
       setAgeOverride(undefined);
       setBeltInput("");
@@ -98,7 +98,7 @@ export function CoachRegistrations({ team, coach, initialTournamentId, onTournam
   return <div className="space-y-5">
     <header className={coachCompetitionHeading}>
       <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Athlete Registrations</h1>
-      <p className="mt-1 text-sm text-slate-600">Submit a roster athlete for a competition division and track the official’s decision.</p>
+      <p className="mt-1 text-sm text-slate-600">Registration is immediate. If an official removes an incorrect entry, the reason appears below.</p>
     </header>
     {team ? <>
       <section className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -146,7 +146,7 @@ export function CoachRegistrations({ team, coach, initialTournamentId, onTournam
             {knownBelt && <p className="flex items-center gap-1">Current roster belt <strong><BeltBadge belt={belt} /></strong></p>}
             {athlete.weightKg && <p>Profile weight <strong>{athlete.weightKg} kg</strong></p>}
           </div>}
-          <button disabled={!athlete || !division} className="rounded-lg role-primary-bg role-primary-bg-hover px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Submit for review</button>
+          <button disabled={!athlete || !division} className="rounded-lg role-primary-bg role-primary-bg-hover px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Register athlete</button>
           {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         </form>}
@@ -159,9 +159,9 @@ export function CoachRegistrations({ team, coach, initialTournamentId, onTournam
               <option value="">All tournaments</option>
               {tournaments.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
-            <select aria-label="Filter entries by review status" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" value={status} onChange={event => setStatus(event.target.value)}>
-              <option value="all">All review statuses</option>
-              {Object.entries(registrationStatuses).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            <select aria-label="Filter entries by registration status" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" value={status} onChange={event => setStatus(event.target.value)}>
+              <option value="all">All registration statuses</option>
+              {Object.entries(registrationStatuses).filter(([key]) => key === "approved" || key === "removed" || entries.some(entry => entry.status === key)).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
             </select>
           </div>
         </div>
@@ -173,7 +173,7 @@ export function CoachRegistrations({ team, coach, initialTournamentId, onTournam
               <p className="text-sm text-slate-600">{tournaments.find(item => (item.registrationName ?? item.name) === entry.tournament)?.name ?? entry.tournament} · {divisionLabel(entry)}</p>
               {entry.remarks && <p className="mt-1 text-sm text-slate-700">Official’s note: {entry.remarks}</p>}
             </div>
-            <span className={"rounded-full px-3 py-1 text-xs font-semibold " + (entry.status === "approved" ? "bg-emerald-50 text-emerald-800" : entry.status === "rejected" ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-800")}>
+            <span className={"rounded-full px-3 py-1 text-xs font-semibold " + (entry.status === "approved" ? "bg-emerald-50 text-emerald-800" : entry.status === "rejected" || entry.status === "removed" ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-800")}>
               {registrationStatuses[entry.status]}
             </span>
           </div>)}

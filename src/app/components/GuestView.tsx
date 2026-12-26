@@ -435,7 +435,7 @@ function HomePage({ openDate, teams, setPage, onAthleteLogin, onAthleteRegister,
                   </div>
                   <div className="flex items-center gap-1.5 text-xs text-zinc-500">
                     <Users className="w-3.5 h-3.5 shrink-0" />
-                    {t.athletes} approved athletes · {t.divisions.length} divisions
+                    {t.athletes} registered athletes · {t.divisions.length} divisions
                   </div>
                 </div>
 
@@ -840,7 +840,7 @@ function TournamentsPage({ openTournament }: {
                 </div>
                 <div className="flex items-center gap-2 text-zinc-500">
                   <Users className="w-4 h-4 shrink-0" />
-                  {t.athletes} approved athletes · {t.divisions.length} divisions
+                  {t.athletes} registered athletes · {t.divisions.length} divisions
                 </div>
               </div>
               <div className="flex flex-wrap gap-1 mt-4">

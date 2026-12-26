@@ -109,7 +109,6 @@ for (const event of events) {
       if (open && ![11, 104, 201, 202, 204, 301, 303, 305, 403, 404, 502, 505, 601, 605].includes(athlete.id)) continue
       if (event.id === "pili-2026" && [105, 204, 302, 405, 501].includes(athlete.id)) continue
       if (event.id === "sorsogon-2026" && [106, 203, 305, 401, 602].includes(athlete.id)) continue
-      const pending = open && [104, 201, 303, 505, 601].includes(athlete.id)
       const rejected = open && athlete.id === 404
       const submitted = new Date(open ? "2026-12-12T02:00:00Z" : event.date + "T02:00:00Z")
       submitted.setUTCDate(submitted.getUTCDate() + team.id - (open ? 0 : 18))
@@ -119,9 +118,8 @@ for (const event of events) {
         athleteName: athlete.name, age: athleteAge(athlete.birthdate!, event.date)!, team: team.name,
         coach: team.headCoach.name, belt: athlete.belt, division: registrationDivision(division),
         weight: division.weight || "N/A", submittedAt: submitted.toISOString(),
-        status: pending ? "pending" : rejected ? "rejected" : "approved",
-        ...(!pending && { reviewedBy: seasonOfficial, reviewedAt: new Date(submitted.getTime() + 86400000).toISOString() }),
-        ...(rejected && { remarks: "Athlete withdrew before the registration review." }),
+        status: rejected ? "removed" : "approved",
+        ...(rejected && { reviewedBy: seasonOfficial, reviewedAt: submitted.toISOString(), remarks: "Incorrect division. Please register again." }),
       })
     }
   }

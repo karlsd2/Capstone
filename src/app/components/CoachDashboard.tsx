@@ -82,7 +82,7 @@ function useCoachTeam() {
     tournaments: tournaments.map(tournament => ({
       ...tournament,
       date: tournamentDates(tournament),
-      registered: registrations.filter(entry => entry.tournament === (tournament.registrationName ?? tournament.name) && entry.status !== "rejected").length,
+      registered: registrations.filter(entry => entry.tournament === (tournament.registrationName ?? tournament.name) && entry.status === "approved").length,
     })),
   };
 }
@@ -177,13 +177,13 @@ function DashboardView({ openCalendar, setView, pendingCount, requests, coachNam
   const results = useTeamResultRows(teamInfo.name);
   const activeAthletes = roster.filter((a) => a.status === "Active").length;
   const upcomingTournaments = tournaments.filter((t) => t.status !== "Completed").length;
-  const confirmedRegs = registrations.filter((r) => r.status === "approved" || r.status === "pending").length;
+  const confirmedRegs = registrations.filter((r) => r.status === "approved").length;
   const pendingRequests = requests.filter((request) => request.status === "Pending");
   const metrics = [
     { label: "Athletes", value: roster.length, detail: `${activeAthletes} active`, icon: Users, view: "athletes" },
     { label: "Join requests", value: pendingCount, detail: "Awaiting review", icon: UserCheck, view: "join-requests" },
     { label: "Tournaments", value: upcomingTournaments, detail: "Upcoming or ongoing", icon: Trophy, view: "tournaments" },
-    { label: "Registrations", value: confirmedRegs, detail: "Approved or pending", icon: ClipboardList, view: "registrations" },
+    { label: "Registrations", value: confirmedRegs, detail: "Registered entries", icon: ClipboardList, view: "registrations" },
   ] as const;
 
   return (
@@ -853,7 +853,7 @@ function CoachSettingsView({ email, teamName, designation, coachName, avatarUrl,
   const notificationItems = [
     ["joinRequests", "New athlete join requests", "Know when an athlete asks to join your team."],
     ["scheduleUpdates", "Schedule updates", "See changes to tournament schedules and areas."],
-    ["registrationUpdates", "Registration confirmations", "Track submitted and reviewed tournament entries."],
+    ["registrationUpdates", "Registration confirmations", "Track registrations and removals."],
     ["announcements", "Tournament announcements", "Receive published updates from tournament officials."],
   ] as const;
   const visibilityItems = [

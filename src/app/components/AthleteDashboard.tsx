@@ -574,7 +574,7 @@ function MyTeamView({ setView, onWithdraw }: {
               </AlertDialog>
             )}
           </div>
-          {membership && <p className="text-sm text-zinc-600">Ask your coach about tournament entries. Your coach submits them for official review.</p>}
+          {membership && <p className="text-sm text-zinc-600">Ask your coach about tournament entries. Your coach registers you directly.</p>}
         </div>
       </section>
       {!pending && requests.length > 0 && (

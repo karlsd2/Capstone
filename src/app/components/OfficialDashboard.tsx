@@ -42,7 +42,7 @@ import {
 } from "lucide-react"
 import { TournamentDialog, tournamentDates, formats, type Tournament } from "./TournamentDialog"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog"
-import { participation, readTournamentRegistrations, reviewTournamentRegistration, type Registration } from "../lib/registrations"
+import { participation, readTournamentRegistrations, removeTournamentRegistration, type Registration } from "../lib/registrations"
 import { BracketGenerator } from "./BracketGenerator"
 import { RoleSwitcher } from "./RoleSwitcher"
 import { Brand, MobileBrand, systemName } from "./Brand"
@@ -62,7 +62,8 @@ function StatusBadge({ status }: { status: string }) {
   const map: Record<string, string> = {
     pending: "bg-amber-100 text-amber-700 border border-amber-200",
     active: "bg-emerald-100 text-emerald-700 border border-emerald-200",
-    approved: "bg-emerald-100 text-emerald-700 border border-emerald-200",
+    removed: "bg-red-100 text-red-700",
+    Registered: "bg-emerald-100 text-emerald-700 border border-emerald-200",
     rejected: "bg-red-100 text-red-700 border border-red-200",
     verified: "bg-blue-100 text-blue-700 border border-blue-200",
     suspended: "bg-zinc-100 text-zinc-600 border border-zinc-200",
@@ -115,10 +116,9 @@ function SectionHeader({
 // ─── Sub-views ───────────────────────────────────────────────────────────────
 
 function OverviewView({
-  pendingCoaches, pendingRegs, verifiedCount, teams, tournaments, registrations, books, draws, onNavigate, onDraw,
+  pendingCoaches, verifiedCount, teams, tournaments, registrations, books, draws, onNavigate, onDraw,
 }: {
   pendingCoaches: number
-  pendingRegs: number
   verifiedCount: number
   teams: Team[]
   tournaments: Tournament[]
@@ -148,7 +148,7 @@ function OverviewView({
       upcomingMatches += rows.filter((row) => row.event === "Kyorugi" && !book?.outcomes[row.id] &&
         row.date >= today && row.date <= end).length
     }
-    return { id: item.id, name: item.name, athletes: entries.length }
+    return { id: item.id, name: item.name, athletes: entries.filter(entry => entry.status === "approved").length }
   })
   const completedMatches = Object.values(books).reduce((count, book) =>
     count + Object.values(book.outcomes).filter((outcome) => outcome.event === "Kyorugi").length, 0)
@@ -174,10 +174,9 @@ function OverviewView({
   const beltsWithAthletes = beltDistData.filter((item) => item.value > 0)
   const reviews = [
     { label: "Coach applications", count: pendingCoaches, icon: UserCheck, view: "coaches" },
-    { label: "Athlete registrations", count: pendingRegs, icon: ClipboardList, view: "registrations" },
     { label: "Belt promotion applications", count: pendingPromotions, icon: Award, view: "promotions" },
   ] as const
-  const totalPending = pendingCoaches + pendingRegs + pendingPromotions
+  const totalPending = pendingCoaches + pendingPromotions
   const maxRegistrations = Math.max(1, ...regChartData.map((row) => row.athletes))
 
   return (
@@ -358,7 +357,7 @@ function TournamentsView({ user, tournaments, setTournaments, initialTournament,
                     <span className="block text-gray-600">{tournamentDates(t)} &middot; {t.venue}</span>
                     <span className="block text-gray-600">{formats(t)}</span>
                     <span className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
-                      {t.teams} teams &middot; {t.athletes} approved athletes <StatusBadge status={t.status} />
+                      {t.teams} teams &middot; {t.athletes} registered athletes <StatusBadge status={t.status} />
                     </span>
                   </button>
                   <button className="mb-4 ml-4 rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50"
@@ -390,7 +389,7 @@ function TournamentsView({ user, tournaments, setTournaments, initialTournament,
                     </td>
                     <td className="whitespace-nowrap px-4 py-4">
                       {t.teams} teams
-                      <p className="mt-1 text-xs text-zinc-600">{t.athletes} approved athletes</p>
+                      <p className="mt-1 text-xs text-zinc-600">{t.athletes} registered athletes</p>
                     </td>
                     <td className="px-4 py-4">
                       <StatusBadge status={t.status} />
@@ -419,53 +418,52 @@ function TournamentsView({ user, tournaments, setTournaments, initialTournament,
 
 const reviewFilters = {
   all: "All",
-  pending: "Pending",
-  approved: "Approved",
+  approved: "Registered",
+  removed: "Removed",
   rejected: "Rejected",
   correction_needed: "Correction needed",
 }
 
 type ReviewFilter = keyof typeof reviewFilters
-type Decision = { entry: Registration; status: "approved" | "rejected" }
 
-function RegistrationsView({ regs, ownTeams, reviewer, onReview, tournaments, initialTournament, onDraw }: {
+function RegistrationsView({ regs, ownTeams, books, onRemove, tournaments, initialTournament, onDraw }: {
   tournaments: Tournament[]
   initialTournament: string
   onDraw: (id: string) => void
   regs: Registration[]
   ownTeams: Set<string>
-  reviewer: string
-  onReview: (entry: Registration) => void
+
+  onRemove: (id: string, entry: Registration, reason: string) => void
+  books: Record<string, ResultBook>
 }) {
   const [search, setSearch] = useState("")
   const names = new Map(tournaments.map(t => [t.registrationName ?? t.name, t]))
   const initial = tournaments.find(t => t.id === initialTournament)
-  const [statusFilter, setStatusFilter] = useState<ReviewFilter>(() =>
-    initial && !regs.some(r => r.tournament === (initial.registrationName ?? initial.name) && r.status === "pending") ? "all" : "pending")
+  const [statusFilter, setStatusFilter] = useState<ReviewFilter>("approved")
   const [tournament, setTournament] = useState(initial?.registrationName ?? initial?.name ?? "")
   const selected = names.get(tournament)
   const [error, setError] = useState("")
-  const [decision, setDecision] = useState<Decision | null>(null)
+  const [decision, setDecision] = useState<Registration | null>(null)
   const [notice, setNotice] = useState("")
   const query = search.trim().toLowerCase()
   const matches = regs.filter(r =>
-    (!tournament || r.tournament === tournament) && [r.athleteName, r.team, r.tournament, r.coach].some(value => value.toLowerCase().includes(query))
+    (!tournament || r.tournament === tournament) && [r.athleteName, r.team, names.get(r.tournament)?.name ?? r.tournament, r.coach].some(value => value.toLowerCase().includes(query))
   )
   const filtered = matches.filter(r => statusFilter === "all" || r.status === statusFilter)
   const ownTeam = (entry: Registration) => ownTeams.has(entry.team.trim().toLowerCase())
 
-  function confirmReview(event: React.FormEvent<HTMLFormElement>) {
+  function confirmRemoval(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!decision || ownTeam(decision.entry) || decision.entry.status !== "pending") return
-    const { entry, status } = decision
+    if (!decision || ownTeam(decision)) return
+    const entry = decision
     const remarks = String(new FormData(event.currentTarget).get("remarks") ?? "").trim()
     try {
-      onReview({ ...entry, status, reviewedBy: reviewer, remarks })
-      setNotice(`${entry.athleteName} was ${status} for ${entry.tournament}.`)
+      onRemove(names.get(entry.tournament)?.id ?? "", entry, remarks)
+      setNotice(entry.athleteName + " removed from " + entry.division + ". The coach can see your reason in Registrations.")
       setDecision(null)
       setError("")
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not save the review.")
+      setError(failure instanceof Error ? failure.message : "Could not remove this entry.")
     }
   }
 
@@ -474,7 +472,7 @@ function RegistrationsView({ regs, ownTeams, reviewer, onReview, tournaments, in
       <SectionHeader
         title="Athlete Registrations"
         action={selected && <button onClick={() => onDraw(selected.id)} className="rounded-lg role-primary-bg px-4 py-2 text-sm font-semibold text-white role-primary-bg-hover">Open draw</button>}
-        sub="Verify coach submissions before athletes can enter a tournament draw."
+        sub="Coach registrations enter the draw automatically. Remove an incorrect entry and tell the coach what needs fixing."
       />
 
       <div className="mb-5 flex flex-wrap items-end gap-3 rounded-xl border border-gray-200 bg-white p-4">
@@ -497,7 +495,9 @@ function RegistrationsView({ regs, ownTeams, reviewer, onReview, tournaments, in
           </select>
         </label>
         <div role="group" aria-label="Registration status" className="flex flex-wrap gap-2">
-          {(Object.keys(reviewFilters) as ReviewFilter[]).map(s => (
+          {(Object.keys(reviewFilters) as ReviewFilter[]).filter(s =>
+            s === "all" || s === "approved" || s === "removed" || regs.some(entry => entry.status === s)
+          ).map(s => (
             <button
               key={s}
               aria-pressed={statusFilter === s}
@@ -516,7 +516,7 @@ function RegistrationsView({ regs, ownTeams, reviewer, onReview, tournaments, in
 
       {notice && <p role="status" className="mb-4 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">{notice}</p>}
       <Paginated count={filtered.length} filters={[search, tournament, statusFilter]}>{(start, end) => (
-        <section className="overflow-x-auto rounded-xl border border-gray-200 bg-white" aria-label="Registration queue">
+        <section className="overflow-x-auto rounded-xl border border-gray-200 bg-white" aria-label="Competition registrations">
           <table className="competition-activity-table w-full text-left text-sm">
             <thead className="bg-gray-50 text-xs font-semibold text-zinc-600">
               <tr>{["Athlete", "Tournament and division", "Entry details", "Status", "Action"].map((label) =>
@@ -538,16 +538,18 @@ function RegistrationsView({ regs, ownTeams, reviewer, onReview, tournaments, in
                     <p>Submitted {new Date(r.submittedAt).toLocaleDateString("en-PH")}</p>
                   </td>
                   <td data-label="Status" className="px-4 py-3">
-                    <StatusBadge status={r.status} />
-                    {r.reviewedBy && <p className="mt-1 text-xs text-zinc-600">Reviewed by {r.reviewedBy}</p>}
+                    <StatusBadge status={r.status === "approved" ? "Registered" : r.status} />
+                    {r.reviewedBy && <p className="mt-1 text-xs text-zinc-600">{r.status === "removed" ? "Removed" : "Reviewed"} by {r.reviewedBy}</p>}
                     {r.remarks && <p className="mt-1 break-words text-xs text-zinc-600">{r.remarks}</p>}
                   </td>
                   <td data-label="" className="px-4 py-3">
-                    {r.status === "pending" && (ownTeam(r) ? (
+                    {r.status === "approved" && (!names.has(r.tournament) || books[names.get(r.tournament)!.id] ? (
+                      <span className="text-xs text-zinc-500">Registration locked</span>
+                    ) : ownTeam(r) ? (
                       <span className="text-xs font-medium text-amber-800">Requires another Official</span>
                     ) : (
-                      <button type="button" onClick={() => { setError(""); setDecision({ entry: r, status: "approved" }) }}
-                        className="rounded-lg role-primary-bg px-3 py-2 text-sm font-medium text-white">Review entry</button>
+                      <button type="button" onClick={() => { setError(""); setDecision(r) }}
+                        className="rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50">Remove entry</button>
                     ))}
                   </td>
                 </tr>
@@ -566,36 +568,29 @@ function RegistrationsView({ regs, ownTeams, reviewer, onReview, tournaments, in
         <Dialog open onOpenChange={open => { if (!open) setDecision(null) }}>
           <DialogContent className="max-h-[92dvh] overflow-y-auto rounded-2xl bg-white text-gray-900">
             <DialogTitle className="pr-6 text-lg">
-              Review registration
+              Remove this competition entry?
             </DialogTitle>
             <DialogDescription>
-              Approval makes this entry available for the tournament draw.
+              This affects only the selected division. The team roster stays unchanged. Any saved draw for this division and the tournament’s draft and published schedules will be cleared. Rebuild and publish the schedule after correcting the entries.
             </DialogDescription>
             <div className="space-y-1 rounded-xl bg-gray-50 p-4 text-sm text-gray-600">
-              <p className="font-semibold text-gray-900">{decision.entry.athleteName}</p>
-              <p>{names.get(decision.entry.tournament)?.name ?? decision.entry.tournament}</p>
-              <p>{decision.entry.division} · {decision.entry.weight}</p>
-              <p>{decision.entry.belt} · {decision.entry.age} yrs</p>
-              <p>{decision.entry.coach} · {decision.entry.team}</p>
+              <p className="font-semibold text-gray-900">{decision.athleteName}</p>
+              <p>{names.get(decision.tournament)?.name ?? decision.tournament}</p>
+              <p>{decision.division} · {decision.weight}</p>
+              <p>{decision.belt} · {decision.age} yrs</p>
+              <p>{decision.coach} · {decision.team}</p>
             </div>
-            <form onSubmit={confirmReview}>
-              <label className="mb-3 block text-sm font-medium">Decision
-                <select className="mt-1 block w-full rounded-lg border border-gray-200 bg-white px-3 py-2"
-                  value={decision.status} onChange={(event) => setDecision({
-                    ...decision, status: event.target.value === "rejected" ? "rejected" : "approved",
-                  })}><option value="approved">Approve</option><option value="rejected">Reject</option></select>
-              </label>
+            <form onSubmit={confirmRemoval}>
               {error && <p role="alert" className="mb-2 text-sm text-red-700">{error}</p>}
-              <label className="text-sm font-medium">Remarks (optional)
-                <textarea name="remarks" rows={3} maxLength={500}
+              <label className="text-sm font-medium">Reason for removal (shared with the coach)
+                <textarea required name="remarks" rows={3} maxLength={500}
                   className="mt-2 block w-full rounded-lg border border-gray-300 p-3 font-normal focus:border-blue-600" />
               </label>
               <div className="mt-5 flex flex-col-reverse gap-2 text-sm font-medium sm:flex-row sm:justify-end">
                 <button type="button" className="rounded-lg border border-gray-200 px-4 py-2 hover:bg-gray-50"
                   onClick={() => setDecision(null)}>Cancel</button>
-                <button type="submit" className={`rounded-lg px-4 py-2 text-white ${decision.status === "approved"
-                  ? "bg-emerald-700 hover:bg-emerald-800" : "bg-red-600 hover:bg-red-700"}`}>
-                  {decision.status === "approved" ? "Confirm approval" : "Confirm rejection"}
+                <button type="submit" className="rounded-lg bg-red-700 px-4 py-2 text-white hover:bg-red-800">
+                  Confirm removal
                 </button>
               </div>
             </form>
@@ -1095,7 +1090,7 @@ function OfficialProfileView({ user, avatarUrl }: { user: AuthUser; avatarUrl?: 
             <p className="mt-2 inline-flex rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">Tournament Official</p>
           </div>
         </div>
-        <p className="mt-5 border-t border-gray-100 pt-4 text-sm text-gray-600">This profile identifies the official who creates tournaments, reviews registrations, publishes schedules, and records competition results.</p>
+        <p className="mt-5 border-t border-gray-100 pt-4 text-sm text-gray-600">This profile identifies the official who creates tournaments, manages registrations, publishes schedules, and records competition results.</p>
       </section>
     </div>
   );
@@ -1226,7 +1221,7 @@ function SettingsView({ email, officialName, avatarUrl, onAvatarChange }: {
         <section className="rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
           <div className="mb-4"><h2 className="font-semibold text-gray-900">Official notifications</h2><p className="mt-1 text-sm text-gray-500">Choose which alerts appear in Notifications. Pending items remain available on their pages.</p></div>
           <div className="divide-y divide-gray-100">
-            {([["registrationAlerts", "Pending athlete registrations", "Review requests waiting for official action."], ["coachAlerts", "Coach verification updates", "Application reviews and credential corrections."], ["scheduleAlerts", "Schedule and calendar alerts", "Conflicts, publication changes, and schedule updates."]] as const).map(([key, label, detail]) => <label key={key} className="flex cursor-pointer items-start gap-3 py-3 first:pt-0 last:pb-0">
+            {([["registrationAlerts", "Athlete registrations", "New entries submitted by coaches."], ["coachAlerts", "Coach verification updates", "Application reviews and credential corrections."], ["scheduleAlerts", "Schedule and calendar alerts", "Conflicts, publication changes, and schedule updates."]] as const).map(([key, label, detail]) => <label key={key} className="flex cursor-pointer items-start gap-3 py-3 first:pt-0 last:pb-0">
               <input type="checkbox" checked={settings[key]} onChange={event => update(key, event.target.checked)} className="mt-1 size-4 role-accent" />
               <span><span className="block text-sm font-medium text-gray-800">{label}</span><span className="block text-xs text-gray-500">{detail}</span></span>
             </label>)}
@@ -1388,9 +1383,6 @@ export function OfficialDashboard({
   const [registrations, setRegistrations] = useState(readTournamentRegistrations)
   const tournaments = catalog.map(item => participation(item, registrations))
   const pendingCoaches = applications.filter(isPendingCoach).length
-  const pendingRegs = registrations.filter(
-    (r) => r.status === "pending",
-  ).length
 
   const email = user.email.trim().toLowerCase()
   const avatarUrl = readOfficialProfile(email)?.avatarDataUrl
@@ -1418,8 +1410,8 @@ export function OfficialDashboard({
       id: JSON.stringify(["coach", item.id, item.updatedAt]), title: "Coach application awaiting review",
       detail: item.teamName, destination: "coaches",
     })),
-    ...registrations.filter((item) => preferences.registrationAlerts && item.status === "pending").map((item): OfficialAlert => ({
-      id: JSON.stringify(["registration", item.id, item.submittedAt]), title: "Athlete registration awaiting review",
+    ...registrations.filter((item) => preferences.registrationAlerts && item.status === "approved" && !item.reviewedBy && tournaments.some(t => (t.registrationName ?? t.name) === item.tournament && t.status === "Registration Open")).map((item): OfficialAlert => ({
+      id: JSON.stringify(["registration", item.id, item.submittedAt]), title: "Athlete registered",
       detail: `${item.athleteName} for ${item.tournament}`, destination: "registrations",
       tournament: tournaments.find(t => (t.registrationName ?? t.name) === item.tournament)?.id,
     })),
@@ -1450,7 +1442,6 @@ export function OfficialDashboard({
 
   const badgeCount: Partial<Record<ViewId, number>> = {
     notifications: unreadAlerts,
-    registrations: pendingRegs,
     promotions: alerts.filter(item => item.destination === "promotions").length,
     coaches: pendingCoaches,
   }
@@ -1638,7 +1629,6 @@ export function OfficialDashboard({
             verifiedCount={teamCoaches(applications).size}
             teams={teams} tournaments={tournaments} registrations={registrations} books={resultBooks} draws={drawSettings}
             pendingCoaches={pendingCoaches}
-            pendingRegs={pendingRegs}
             onNavigate={navigate}
             onDraw={id => openCompetition("brackets", id)}
           />
@@ -1655,8 +1645,13 @@ export function OfficialDashboard({
             initialTournament={initialTournament}
             onDraw={id => openCompetition("brackets", id)}
             ownTeams={ownTeams}
-            reviewer={user.name || user.email}
-            onReview={entry => setRegistrations(reviewTournamentRegistration(entry, ownTeams))}
+
+            books={resultBooks}
+            onRemove={(id, entry, reason) => {
+              setRegistrations(removeTournamentRegistration(id, entry, user.name || user.email, reason, ownTeams))
+              setDrafts(readScheduleData<ScheduleDraft>(draftScheduleKey))
+              setDrawSettings(readScheduleData<TournamentDrawSettings>(drawSettingsKey))
+            }}
           />
         )
       case "coaches":

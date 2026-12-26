@@ -114,7 +114,7 @@ function Summary({ item }: { item: Tournament }) {
         {registrationPeriod(item) && <div className="sm:col-span-2"><dt className="text-gray-500">Registration</dt>
           <dd>{registrationPeriod(item)}{item.registrationClosedEarly && " · Closed early"}</dd></div>}
         <div><dt className="text-gray-500">Organizing official</dt><dd>{item.organizer}</dd></div>
-        <div><dt className="text-gray-500">Participation</dt><dd>{item.teams} teams · {item.athletes} approved athletes</dd></div>
+        <div><dt className="text-gray-500">Participation</dt><dd>{item.teams} teams · {item.athletes} registered athletes</dd></div>
       </dl>
       <div>
         <h3 className="mb-2 font-semibold">Divisions ({item.divisions.length})</h3>

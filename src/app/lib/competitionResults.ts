@@ -3,7 +3,7 @@ import { scheduleSource, sourceActivities, type ScheduleDraft, type ScheduledAct
 import { getPlacementPoints, type RankingDiscipline } from "./ranking";
 import { competitorKey, type Registration } from "./registrations";
 
-export const resultsKey = "tkd-competition-results";
+export { resultsKey } from "./competitionStorage";
 export const matchMethods = ["Points", "Referee Stops Contest", "Withdrawal", "Disqualification"] as const;
 type MatchMethod = typeof matchMethods[number];
 

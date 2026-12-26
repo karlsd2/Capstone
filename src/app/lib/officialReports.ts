@@ -6,7 +6,7 @@ import { athleteStandings, buildRankingSnapshot } from "./publishedRankings";
 import { divisionLabel, type Registration } from "./registrations";
 
 export const registrationStatuses: Record<Registration["status"], string> = {
-  approved: "Approved", pending: "Pending", rejected: "Rejected", correction_needed: "Needs correction",
+  approved: "Registered", removed: "Removed", rejected: "Rejected", correction_needed: "Needs correction",
 };
 
 interface ReportFilters {

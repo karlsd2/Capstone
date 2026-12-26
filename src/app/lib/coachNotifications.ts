@@ -49,14 +49,14 @@ export function coachNotifications(application: CoachApplication | undefined, te
         detail: request.name + " requested to join " + team.name + ".", date: request.requestDate, view: "join-requests" });
     }
     const entries = readTournamentRegistrations().filter(entry => entry.team === team.name);
-    for (const entry of entries.filter(item => item.status !== "pending")) {
+    for (const entry of entries) {
       const tournament = tournaments.find(item => (item.registrationName ?? item.name) === entry.tournament);
-      const status = entry.status === "correction_needed" ? "needs correction" : entry.status;
+      const status = entry.status === "approved" ? "confirmed" : entry.status === "correction_needed" ? "needs correction" : entry.status;
       items.push({
         id: JSON.stringify(["registration", entry.id, entry.status, entry.reviewedAt ?? entry.submittedAt]),
         title: "Registration " + status,
-        detail: entry.athleteName + " · " + (tournament?.name ?? entry.tournament),
-        date: entry.reviewedAt, view: "registrations", tournamentId: tournament?.id,
+        detail: entry.athleteName + " · " + (tournament?.name ?? entry.tournament) + (entry.remarks ? " · " + entry.remarks : ""),
+        date: entry.reviewedAt ?? entry.submittedAt, view: "registrations", tournamentId: tournament?.id,
       });
     }
     for (const record of Object.values(readBeltRecords()).filter(item => item.athlete.team === team.name)) {

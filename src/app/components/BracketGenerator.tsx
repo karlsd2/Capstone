@@ -28,10 +28,9 @@ export function BracketGenerator({ registrations, tournaments, books, drawSettin
   const book = books[tournamentId];
   const tournament = tournaments.find((item) => item.id === tournamentId);
   const current = registrations.filter((entry) => entry.tournament === (tournament?.registrationName ?? tournament?.name));
-  const roster = book?.athletes ?? current;
+  const roster = book?.athletes ?? current.filter(entry => entry.status === "approved");
   const divisions = [...new Set(roster.map(divisionLabel))];
-  const pending = current.filter(entry => entry.status === "pending").length;
-  const division = selectedDivision || (divisions.length === 1 ? divisions[0] : "");
+  const division = (divisions.includes(selectedDivision) && selectedDivision) || (divisions.length === 1 ? divisions[0] : "");
   const settings = (book ? book.drawSettings : drawSettings[tournamentId]) ?? {};
   const divisionEntries = roster.filter((entry) => divisionLabel(entry) === division);
   const excluded = current.filter((entry) => divisionLabel(entry) === division && entry.status !== "approved").length;
@@ -46,7 +45,7 @@ export function BracketGenerator({ registrations, tournaments, books, drawSettin
               {divisions.length > 1 && <option value="">Select division</option>}
               {divisions.map(label => {
                 const count = roster.filter(entry => divisionLabel(entry) === label && entry.status === "approved").length;
-                return <option value={label} key={label}>{label} · {count} approved{book ? " · Locked" : settings[label] ? " · Saved" : ""}</option>;
+                return <option value={label} key={label}>{label} · {count} registered{book ? " · Locked" : settings[label] ? " · Saved" : ""}</option>;
               })}
             </select>
           </label>
@@ -57,12 +56,12 @@ export function BracketGenerator({ registrations, tournaments, books, drawSettin
           </div>
         )}
         {divisions.length > 0 && !book && <button type="button" className={secondary} onClick={onRegistrations}>
-          Review registrations{pending > 0 && ` (${pending} pending)`}
+          Manage registrations
         </button>}
         {!division && divisions.length > 1 && <p className="w-full text-sm text-zinc-600">Select a division to review the entries and save its draw. The schedule covers all eligible divisions.</p>}
       </div>
       {divisionEntries.length > 0 && (
-        <DivisionDraw key={JSON.stringify([tournamentId, division])} division={division} entries={divisionEntries}
+        <DivisionDraw key={JSON.stringify([tournamentId, division, divisionEntries.map(entry => entry.id)])} division={division} entries={divisionEntries}
           roster={roster} excluded={excluded} book={book} settings={settings}
           canSchedule={Boolean(tournament)}
           onSave={(next) => onSave(tournamentId, division, next)} onSchedule={() => onSchedule(tournamentId)}
@@ -150,13 +149,13 @@ function DivisionDraw({ division, entries, roster, excluded, book, settings, can
         <div>
           <h2 className="font-semibold text-zinc-900">{isPoomsae ? "Poomsae performance order" : "Kyorugi single-elimination draw"}</h2>
           <p className="mt-1 text-sm text-zinc-500">
-            {entrants.length} approved {entrants.length === 1 ? "entry" : "entries"}
+            {entrants.length} registered {entrants.length === 1 ? "entry" : "entries"}
             {excluded > 0 && ` · ${excluded} excluded`}
             {!isPoomsae && enoughEntries && ` · ${size} slots · ${size - entrants.length} byes · ${rounds} rounds · ${bouts} bouts`}
           </p>
         </div>
         {!enoughEntries && <p className="text-sm text-zinc-600">
-          {isPoomsae ? "At least one approved entry is needed." : "At least two approved entries are needed."}
+          {isPoomsae ? "At least one registered entry is needed." : "At least two registered entries are needed."}
         </p>}
         {book && <p className="text-sm text-zinc-500">This draw uses the roster and settings linked to recorded results.</p>}
         {isPoomsae ? (
@@ -214,7 +213,7 @@ function DivisionDraw({ division, entries, roster, excluded, book, settings, can
         <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
           <h3 className="px-5 pt-4 font-semibold text-zinc-900">Score-based performance order</h3>
           <p className="px-5 py-2 text-sm text-zinc-500">
-            {entrants.length} approved {entrants.length === 1 ? "entry" : "entries"}
+            {entrants.length} registered {entrants.length === 1 ? "entry" : "entries"}
             {forms.length > 0 && ` · ${forms.length} ${forms.length === 1 ? "form" : "forms"} per entry`}
           </p>
           {forms.length > 0 && <ol className="list-decimal space-y-1 px-10 pb-4 text-sm text-zinc-700">

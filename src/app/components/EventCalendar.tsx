@@ -345,7 +345,7 @@ function EventDetails({ event, operations, guest, athleteRows, conflicts, schedu
     ...(registrationPeriod(event) ? [["Registration", registrationPeriod(event)]] : []),
     ["Venue", event.venue],
     ["Divisions", String(event.divisions.length)],
-    ...(guest ? [["Event types", [...new Set(event.divisions.map(division => division.event))].join(", ") || "To be announced"], ["Approved athletes", String(event.athletes)]] : []),
+    ...(guest ? [["Event types", [...new Set(event.divisions.map(division => division.event))].join(", ") || "To be announced"], ["Registered athletes", String(event.athletes)]] : []),
   ];
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>

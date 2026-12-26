@@ -148,12 +148,12 @@ function TournamentSchedule({ tournament, entries, draft, drawSettings, recorded
       {(showSettings || !draft) && <form onSubmit={generate} className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
         <div>
           <h2 className="font-semibold text-zinc-900">Set competition hours and mats</h2>
-          <p className="text-sm text-zinc-500">{approved.length} approved {approved.length === 1 ? "entry" : "entries"} · {eligible.length} eligible {eligible.length === 1 ? "division" : "divisions"}</p>
+          <p className="text-sm text-zinc-500">{approved.length} registered {approved.length === 1 ? "entry" : "entries"} · {eligible.length} eligible {eligible.length === 1 ? "division" : "divisions"}</p>
         </div>
         <div className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
-          {!eligible.length ? <p>No activities to schedule. Each division needs two approved Kyorugi entries or one Poomsae entry.</p>
+          {!eligible.length ? <p>No activities to schedule. Each division needs two registered Kyorugi entries or one Poomsae entry.</p>
             : automatic > 0 && <p>{automatic} {automatic === 1 ? "division uses" : "divisions use"} the default order. Review seeds and required forms before scheduling.</p>}
-          {excluded > 0 && <p>Kyorugi divisions with only one approved athlete are excluded.</p>}
+          {excluded > 0 && <p>Kyorugi divisions with only one registered athlete are excluded.</p>}
           <button type="button" onClick={onDraw} className="font-semibold text-blue-700 hover:underline">Review draws</button>
         </div>
         <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -179,8 +179,8 @@ function TournamentSchedule({ tournament, entries, draft, drawSettings, recorded
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
       {resultsWouldChange ? (
-        <p role="alert" className="text-sm text-amber-800">The draw, approved entries, or dates differ from the schedule used to record results. Restore the schedule inputs before regenerating.</p>
-      ) : stale && <p role="alert" className="text-sm text-amber-800">The draw, approved entries, or tournament dates changed. Regenerate the draft before editing or publishing.</p>}
+        <p role="alert" className="text-sm text-amber-800">The draw, registered entries, or dates differ from the schedule used to record results. Restore the schedule inputs before regenerating.</p>
+      ) : stale && <p role="alert" className="text-sm text-amber-800">The draw, registered entries, or tournament dates changed. Regenerate the draft before editing or publishing.</p>}
 
       {draft && (
         <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">

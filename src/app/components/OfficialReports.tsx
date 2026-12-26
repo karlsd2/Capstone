@@ -35,7 +35,7 @@ export function OfficialReports({ initialTournament, tournaments, registrations,
   const [notice, setNotice] = useState("");
   const report = officialReport(tournaments, registrations, books, drafts, drawSettings, weights, filters);
   const invalidDates = Boolean(filters.from && filters.to && filters.from > filters.to);
-  const tournamentHeadings = ["Tournament", "Start", "End", "Registrations", "Approved", "Teams with approvals", "Scheduled", "Recorded", "Status"];
+  const tournamentHeadings = ["Tournament", "Start", "End", "Registrations", "Registered", "Registered teams", "Scheduled", "Recorded", "Status"];
   const tournamentRows = report.tournamentRows.map((row) =>
     [row.name, row.date, row.endDate, row.registrations, row.approved, row.teams, row.scheduled, row.recorded, row.status]);
   const rankingHeadings = ["Discipline", "Division", "Rank", "Athlete", "Team", "Active points"];
@@ -45,14 +45,14 @@ export function OfficialReports({ initialTournament, tournaments, registrations,
   const participantHeadings = ["Tournament", "Athlete", "Team", "Division", "Belt"];
   const participantRows = (items: typeof report.scopedEntries) => items.map(({ tournament, entry }) =>
     [tournament, entry.athleteName, entry.team, divisionLabel(entry), entry.belt]);
-  const divisionHeadings = ["Division", "Registrations", "Approved", "Scheduled", "Recorded"];
+  const divisionHeadings = ["Division", "Registrations", "Registered", "Scheduled", "Recorded"];
   const divisionRows = report.byDivision.map(row => [row.division, row.registrations, row.approved, row.scheduled, row.recorded]);
   const exportNames = { tournaments: "Tournament summary", divisions: "Division summary", medals: "Medal tally", rankings: "Placement rankings" };
   const exports: Record<string, (string | number)[][]> = {
     "Tournament summary": [tournamentHeadings, ...tournamentRows],
     "Division summary": [divisionHeadings, ...divisionRows],
-    "Approved participants": [participantHeadings, ...participantRows(report.approved)],
-    "Registration audit": [[...participantHeadings, "Status", "Submitted", "Reviewed by", "Remarks"],
+    "Registered participants": [participantHeadings, ...participantRows(report.approved)],
+    "Registration audit": [[...participantHeadings, "Status", "Submitted", "Official", "Remarks"],
       ...participantRows(report.scopedEntries).map((row, index) => {
         const { entry } = report.scopedEntries[index];
         return [...row, registrationStatuses[entry.status], entry.submittedAt, entry.reviewedBy ?? "", entry.remarks ?? ""];
@@ -131,7 +131,7 @@ export function OfficialReports({ initialTournament, tournaments, registrations,
           {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
         </section>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {([["Registrations", report.scopedEntries.length], ["Approved entries", report.approved.length],
+          {([["Registrations", report.scopedEntries.length], ["Registered entries", report.approved.length],
             ["Results recorded", `${report.recorded} of ${report.scheduled}`],
             ["Medals awarded", report.medals.reduce((sum, row) => sum + row.total, 0)]] as const).map(([label, value]) => (
             <div key={label} className="rounded-xl border border-gray-200 bg-white p-4">
