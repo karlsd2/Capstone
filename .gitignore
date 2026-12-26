@@ -1,0 +1,47 @@
+node_modules/
+dist/
+build/
+.cache/
+.env
+.env.*
+!.env.example
+.vite/
+
+# Test and coverage output
+coverage/
+.nyc_output/
+test-results/
+playwright-report/
+
+# TypeScript and tool caches
+vite.config.*.timestamp-*
+*.tsbuildinfo
+*.eslintcache
+*.stylelintcache
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editor settings and swap files
+.idea/
+.vscode/
+*.swp
+*.swo
+*.tmp
+
+# Logs and temporary files
+*-debug.log*
+logs/
+*.log
+.claude-replay.*
+.tmp-*
+
+# Local agent tooling
+/.plugins/
+/.opencode-skills/
+
+# Local review notes
+ADMIN_REVIEW.md
+FRONTEND_AUDIT.md

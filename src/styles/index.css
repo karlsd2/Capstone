@@ -1,0 +1,220 @@
+@import './fonts.css';
+@import './tailwind.css';
+@import './theme.css';
+
+.guest-directory h1 {
+  color: var(--color-slate-950);
+  font-size: clamp(1.875rem, 4vw, 2.5rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.guest-directory :is(input, select) {
+  background-color: white;
+}
+
+.guest-directory select {
+  appearance: none;
+  padding-right: 2.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2352535b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.875rem center;
+  background-size: 1rem 1rem;
+}
+
+.admin-dashboard select {
+  appearance: none;
+  padding-right: 2.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2352535b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.875rem center;
+  background-size: 1rem 1rem;
+}
+
+.role-theme-athlete select,
+.athlete-auth select {
+  appearance: none;
+  padding-right: 2.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2352535b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.875rem center;
+  background-size: 1rem 1rem;
+}
+
+.role-theme-athlete input[type="date"],
+.athlete-auth input[type="date"] {
+  appearance: none;
+  padding-left: 2.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2352535b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4.5' width='18' height='16' rx='2'/%3E%3Cpath d='M8 3v3M16 3v3M3 9h18'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: left 1rem center;
+  background-size: 1rem 1rem;
+}
+
+.role-theme-athlete input[type="date"]::-webkit-calendar-picker-indicator,
+.athlete-auth input[type="date"]::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+.official-reports input[type="date"] {
+  appearance: none;
+  padding-left: 2.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2352535b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4.5' width='18' height='16' rx='2'/%3E%3Cpath d='M8 3v3M16 3v3M3 9h18'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: left 1rem center;
+  background-size: 1rem 1rem;
+}
+
+.official-reports input[type="date"]::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+.tournament-dialog-date::-webkit-calendar-picker-indicator {
+  opacity: 0;
+}
+
+/* Keep native number controls light across the official workspace. */
+.role-theme-official input[type="number"] {
+  color-scheme: light;
+}
+
+.admin-dashboard input[type="number"] {
+  color-scheme: light;
+}
+
+.role-theme-coach input[type="number"] {
+  color-scheme: light;
+}
+
+.role-theme-official input[type="number"],
+.admin-dashboard input[type="number"],
+.role-theme-coach input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.role-theme-official input[type="number"]::-webkit-inner-spin-button,
+.role-theme-official input[type="number"]::-webkit-outer-spin-button,
+.admin-dashboard input[type="number"]::-webkit-inner-spin-button,
+.admin-dashboard input[type="number"]::-webkit-outer-spin-button {
+  opacity: 1;
+  filter: invert(0.78);
+}
+
+.role-theme-coach input[type="number"]::-webkit-inner-spin-button,
+.role-theme-coach input[type="number"]::-webkit-outer-spin-button {
+  opacity: 1;
+  filter: invert(0.78);
+}
+
+.role-theme-official input[type="number"]::-webkit-inner-spin-button,
+.role-theme-official input[type="number"]::-webkit-outer-spin-button,
+.admin-dashboard input[type="number"]::-webkit-inner-spin-button,
+.admin-dashboard input[type="number"]::-webkit-outer-spin-button,
+.role-theme-coach input[type="number"]::-webkit-inner-spin-button,
+.role-theme-coach input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.role-theme-official main h1 {
+  font-size: clamp(1.5rem, 2.2vw, 1.875rem);
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+
+.role-theme-official :is(input, select, textarea, label) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.role-theme-official :is(button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--role-focus);
+  outline-offset: 2px;
+}
+
+.role-theme-official button:enabled {
+  cursor: pointer;
+}
+
+@media print {
+  .role-theme-official:has(.print-draw),
+  .role-theme-official:has(.print-draw) > div,
+  .role-theme-official:has(.print-draw) main,
+  .print-draw .overflow-x-auto {
+    position: static;
+    display: block;
+    overflow: visible;
+  }
+
+  .role-theme-official:has(.print-draw) > aside,
+  .role-theme-official:has(.print-draw) > div > header {
+    display: none;
+  }
+}
+
+.belt-date-input {
+  appearance: none;
+  padding-left: 2.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2352535b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4.5' width='18' height='16' rx='2'/%3E%3Cpath d='M8 3v3M16 3v3M3 9h18'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: left 1rem center;
+  background-size: 1rem 1rem;
+}
+
+.belt-date-input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+@media screen {
+  :is(div, section):has(> .competition-activity-table) {
+    container-type: inline-size;
+  }
+}
+
+@container (width < 740px) {
+  .competition-activity-table {
+    display: block;
+    min-width: 0;
+  }
+
+  .competition-activity-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .competition-activity-table tbody,
+  .competition-activity-table tr {
+    display: block;
+  }
+
+  .competition-activity-table tbody tr {
+    padding: 0.75rem 1rem;
+  }
+
+  .competition-activity-table td {
+    display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding: 0.25rem 0;
+  }
+
+  .competition-activity-table td[data-label]:not([data-label=""])::before {
+    display: block;
+    content: attr(data-label);
+    color: var(--color-zinc-500);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+}
+
+@container (740px <= width < 960px) {
+  .official-reports .competition-activity-table :is(th, td) {
+    padding-inline: 0.4rem;
+    overflow-wrap: anywhere;
+  }
+}
