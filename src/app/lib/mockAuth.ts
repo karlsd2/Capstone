@@ -10,6 +10,10 @@ export interface AuthUser {
   email: string
   role: UserRole
   roles: UserRole[]
+  /** API-backed sessions use this to distinguish a selected workspace from the picker state. */
+  activeApiRole?: string | null
+  /** Raw API roles are retained so a shared Coach workspace can preserve its designation. */
+  apiRoles?: string[]
 }
 
 export const demoPassword = "RegionV2026!"
