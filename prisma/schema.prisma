@@ -1,0 +1,47 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum RoleCode {
+  ATHLETE
+  HEAD_COACH
+  ASSISTANT_COACH
+  OFFICIAL
+  SYSTEM_ADMIN
+}
+
+model UserAccount {
+  id           String         @id @default(cuid())
+  email        String         @unique @db.VarChar(254)
+  fullName     String         @db.VarChar(100)
+  passwordHash String
+  status       AccountStatus  @default(ACTIVE)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  roles        RoleAssignment[]
+
+  @@index([status])
+  @@map("user_accounts")
+}
+
+model RoleAssignment {
+  id        String      @id @default(cuid())
+  accountId String
+  role      RoleCode
+  createdAt DateTime    @default(now())
+  account   UserAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, role])
+  @@index([role])
+  @@map("role_assignments")
+}

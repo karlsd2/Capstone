@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react"
 import { Eye, EyeOff } from "lucide-react"
 import { Logo } from "./Brand"
-import { demoPassword, examples, labels, matchesPassword, resolveAccount, storePassword, type UserRole } from "../lib/mockAuth"
+import { demoPassword, examples, labels, resolveAccount, storePassword, type AuthUser, type UserRole } from "../lib/mockAuth"
+import { apiErrorMessage, loginWithApi } from "../lib/apiAuth"
 import type { Team } from "../lib/teams"
 import { LegalLinks } from "./Legal"
 import { UserGuide } from "./UserGuide"
@@ -23,7 +24,7 @@ function AuthPanel({ children }: { children: React.ReactNode }) {
 }
 
 export function WorkspacePicker({ account, choose, logout }: {
-  account: NonNullable<ReturnType<typeof resolveAccount>>
+  account: AuthUser
   choose: (role: UserRole) => void
   logout: () => void
 }) {
@@ -33,7 +34,7 @@ export function WorkspacePicker({ account, choose, logout }: {
       <p className="break-all text-sm text-zinc-600">{account.email}</p>
       {account.roles.map(role => <button key={role} onClick={() => choose(role)}
         className="block w-full rounded-xl border border-zinc-300 p-4 text-left font-semibold hover:bg-zinc-50">
-        {role === "coach" ? account.coachLabel : labels[role]}
+        {labels[role]}
       </button>)}
       <button className={link} onClick={logout}>Sign out</button>
     </section>
@@ -42,7 +43,7 @@ export function WorkspacePicker({ account, choose, logout }: {
 
 export function LoginPage({ teams, onLogin, navigate }: {
   teams: Team[]
-  onLogin: (email: string) => void
+  onLogin: (user: AuthUser) => void
   navigate: (view: "guest" | "athlete-register" | "coach-apply" | "coach-status") => void
 }) {
   const [email, setEmail] = useState("")
@@ -87,7 +88,8 @@ export function LoginPage({ teams, onLogin, navigate }: {
     }
     setBusy(true)
     setNotice("Google sign-in simulated for this browser preview.")
-    onLogin(address)
+    const role = account.roles.length === 1 ? account.roles[0] : account.roles[0]
+    onLogin({ name: account.name, email: account.email, roles: account.roles, role })
   }
 
   async function submit(event: FormEvent) {
@@ -110,13 +112,13 @@ export function LoginPage({ teams, onLogin, navigate }: {
         if (password.trim().length < 8) return setError("Use at least eight characters for your new password.")
         await storePassword(address, password)
         changeMode("login")
-        setNotice("Password updated in this browser. Sign in with your new password.")
+        setNotice("Preview password updated only in this browser. Backend password recovery is not connected yet; seeded demo accounts still use the default password.")
       } else {
-        if (!account || !await matchesPassword(address, password)) return setError("Check your email and password and try again.")
-        onLogin(address)
+        const authenticated = await loginWithApi(address, password)
+        onLogin(authenticated)
       }
-    } catch {
-      setError("Could not access this preview account. Check browser storage and try again.")
+    } catch (error) {
+      setError(apiErrorMessage(error))
     } finally {
       setBusy(false)
     }

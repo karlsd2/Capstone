@@ -5,7 +5,8 @@ import { Lock, Mail, User, Phone, ChevronLeft, Eye, EyeOff } from "lucide-react"
 import { athleteAge, athleteProfileDefaults, saveAthleteBeltClaim, saveAthleteProfile } from "../lib/athleteProfiles";
 import { dateKey } from "../lib/tournamentCalendar";
 
-import { storePassword, resolveAccount } from "../lib/mockAuth";
+import { storePassword, resolveAccount, type AuthUser } from "../lib/mockAuth";
+import { apiErrorMessage, registerAthleteWithApi } from "../lib/apiAuth";
 import { beltRankOptions } from "../lib/beltRanks";
 import { LegalLinks, RegistrationAgreement } from "./Legal";
 import { UserGuide } from "./UserGuide";
@@ -55,7 +56,7 @@ function InputField({
 
 function RegisterForm({ teams, onSuccess, onSwitchToLogin, onBack }: {
   teams: Team[];
-  onSuccess: (name: string, email: string) => void;
+  onSuccess: (name: string, email: string, user: AuthUser) => void;
   onSwitchToLogin: () => void;
   onBack: () => void;
 }) {
@@ -107,6 +108,7 @@ function RegisterForm({ teams, onSuccess, onSwitchToLogin, onBack }: {
     }
     try {
       setSaving(true);
+      const authenticated = await registerAthleteWithApi({ email: accountEmail, password, fullName });
       await storePassword(accountEmail, password);
       saveAthleteProfile(accountEmail, { ...athleteProfileDefaults(fullName), birthdate: dob, gender, phone: phone.trim() });
       if (beltRank !== "No formal rank yet") {
@@ -115,10 +117,10 @@ function RegisterForm({ teams, onSuccess, onSwitchToLogin, onBack }: {
           credentialName: beltCredential?.name, credentialType: beltCredential?.type,
         });
       }
-      onSuccess(fullName, accountEmail);
-    } catch {
+      onSuccess(fullName, accountEmail, authenticated);
+    } catch (error) {
       setSaving(false);
-      setError("Could not save your profile. Check that browser storage is available and try again.");
+      setError(apiErrorMessage(error));
     }
   };
 
@@ -237,9 +239,9 @@ function RegisterForm({ teams, onSuccess, onSwitchToLogin, onBack }: {
 
 export function AthleteAuth({ teams, onLogin, onSignIn, onBack }: {
   teams: Team[];
-  onLogin: (email: string) => void; onSignIn: () => void; onBack: () => void;
+  onLogin: (user: AuthUser) => void; onSignIn: () => void; onBack: () => void;
 }) {
   return <main className="athlete-auth flex min-h-dvh items-center bg-zinc-50 px-4 py-8">
-    <RegisterForm teams={teams} onSuccess={(_, email) => onLogin(email)} onSwitchToLogin={onSignIn} onBack={onBack} />
+    <RegisterForm teams={teams} onSuccess={(_, __, user) => onLogin(user)} onSwitchToLogin={onSignIn} onBack={onBack} />
   </main>;
 }

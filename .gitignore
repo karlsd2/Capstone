@@ -1,5 +1,6 @@
 node_modules/
 dist/
+server/dist/
 build/
 .cache/
 .env
@@ -45,3 +46,4 @@ logs/
 # Local review notes
 ADMIN_REVIEW.md
 FRONTEND_AUDIT.md
+REVISED_MANUSCRIPT_DRAFT.md

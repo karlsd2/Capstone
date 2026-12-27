@@ -11,22 +11,14 @@ import { AthleteDashboard } from "./components/AthleteDashboard"
 import { AdminDashboard } from "./components/AdminDashboard"
 import { CoachApplicationPortal } from "./components/CoachApplicationPortal"
 import { Brand } from "./components/Brand"
-import { accessKey, resolveAccount, type UserRole } from "./lib/mockAuth"
+import { accessKey, resolveAccount, type AuthUser, type UserRole } from "./lib/mockAuth"
+import { getApiSession, logoutApi, switchApiWorkspace } from "./lib/apiAuth"
 import { tournamentStatus } from "./lib/tournamentTiming"
 import { participation, readTournamentRegistrations } from "./lib/registrations"
 import { publishedTeamRecords } from "./lib/rosters"
 import { athleteProfilePrefix } from "./lib/athleteProfiles"
 
 type ViewMode = UserRole | "login" | "guest" | "athlete-register" | "coach-apply" | "coach-status" | "workspaces"
-const sessionKey = "tkd-preview-session-v2"
-
-function restoreSession(): { email: string; role?: UserRole } {
-  try {
-    const data = JSON.parse(sessionStorage.getItem(sessionKey) ?? "null")
-    if (typeof data?.email === "string") return { email: data.email, role: data.role }
-  } catch { /* Start signed out when storage is unavailable. */ }
-  return { email: "" }
-}
 
 export default function App() {
   const [catalog, setTournaments] = useState(readTournaments)
@@ -106,40 +98,46 @@ export default function App() {
       // Team edits remain available in this session.
     }
   }
-  const [session, setSession] = useState(restoreSession)
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null)
+  const [authLoading, setAuthLoading] = useState(true)
   const [publicPage, setPublicPage] = useState<Exclude<ViewMode, UserRole | "workspaces">>("guest")
-  const identity = session.email ? resolveAccount(session.email, savedTeams, applications) : undefined
-  const account = identity?.blocked ? undefined : identity
   useEffect(() => {
-    if (session.email && !account) handleLogout()
-  }, [session.email, account?.email])
-  const role = account?.roles.length === 1 ? account.roles[0]
-    : session.role && account?.roles.includes(session.role) ? session.role : undefined
-  const user = account && role ? { name: account.name, email: account.email, roles: account.roles, role } : null
-  const viewMode = account ? role ?? (account.roles.length ? "workspaces" : "coach-status") : publicPage
+    let mounted = true
+    getApiSession()
+      .then(user => { if (mounted) setAuthUser(user) })
+      .catch(() => { /* A signed-out visitor receives the public guest view. */ })
+      .finally(() => { if (mounted) setAuthLoading(false) })
+    return () => { mounted = false }
+  }, [])
+  const identity = authUser ? resolveAccount(authUser.email, savedTeams, applications) : undefined
+  const account = identity
+  const role = authUser?.role
+  const user = authUser
+  const requiresWorkspace = !!authUser && authUser.roles.length > 1 && !authUser.activeApiRole
+  const viewMode: ViewMode = authLoading ? "guest" : authUser
+    ? requiresWorkspace ? "workspaces" : authUser.role
+    : publicPage
 
-  useEffect(() => {
-    try {
-      if (account) sessionStorage.setItem(sessionKey, JSON.stringify({ email: account.email, role }))
-      else sessionStorage.removeItem(sessionKey)
-    } catch { /* The current tab can continue in memory. */ }
-  }, [account?.email, role])
-
-  function handleLogin(email: string) {
+  function handleLogin(nextUser: AuthUser) {
     const current = readCoachApplications()
     setApplications(current)
     setPublicPage("login")
-    setSession({ email })
+    setAuthUser(nextUser)
   }
 
-  function handleLogout() {
-    setSession({ email: "" })
+  async function handleLogout() {
+    try { await logoutApi() } catch { /* A missing API session is already signed out. */ }
+    setAuthUser(null)
     setPublicPage("login")
   }
 
-  function handleRoleSwitch(next: UserRole) {
-    if (!account?.roles.includes(next)) return
-    setSession({ email: account.email, role: next })
+  async function handleRoleSwitch(next: UserRole) {
+    if (!authUser?.roles.includes(next)) return
+    try {
+      setAuthUser(await switchApiWorkspace(next, authUser.apiRoles))
+    } catch {
+      // Keep the current workspace active when the API rejects an unassigned role.
+    }
   }
 
   useEffect(() => {
@@ -155,8 +153,8 @@ export default function App() {
         {viewMode === "login" && (
           <LoginPage teams={savedTeams} onLogin={handleLogin} navigate={setPublicPage} />
         )}
-        {viewMode === "workspaces" && account && (
-          <WorkspacePicker account={account} choose={handleRoleSwitch} logout={handleLogout} />
+        {viewMode === "workspaces" && user && (
+          <WorkspacePicker account={user} choose={handleRoleSwitch} logout={handleLogout} />
         )}
         {(viewMode === "coach-apply" || viewMode === "coach-status") && (
           <>
@@ -165,7 +163,7 @@ export default function App() {
             </header>
             <CoachApplicationPortal existingTeams={teams} initialMode={viewMode === "coach-apply" ? "apply" : "status"}
               initialApplication={account?.application} onLogin={handleLogout}
-              onBack={() => { setSession({ email: "" }); setPublicPage("guest") }} />
+              onBack={() => { setAuthUser(null); setPublicPage("guest") }} />
           </>
         )}
         {viewMode === "official" && user && (
