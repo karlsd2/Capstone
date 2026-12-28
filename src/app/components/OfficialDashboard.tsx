@@ -1244,6 +1244,7 @@ interface OfficialDashboardProps {
   user: AuthUser
   onLogout: () => void
   onRoleSwitch?: (role: UserRole) => void
+  onCoachDecision?: (application: CoachApplication, decision: "Under Review" | "Requires Correction" | "Approved" | "Rejected", remarks: string) => Promise<{ application: CoachApplication; team?: Team; teamAction?: string }>
 }
 
 export function OfficialDashboard({
@@ -1254,6 +1255,7 @@ export function OfficialDashboard({
   user,
   onLogout,
   onRoleSwitch,
+  onCoachDecision,
 }: OfficialDashboardProps) {
   const [activeView, setActiveView] = useState<ViewId>("overview")
   const content = useRef<HTMLElement>(null)
@@ -1577,7 +1579,7 @@ export function OfficialDashboard({
           />
         )
       case "coaches":
-        return <CoachVerificationView actor={user} teams={teams} applications={applications} onChange={setApplications} onSaveTeam={onSaveTeam} />
+        return <CoachVerificationView actor={user} teams={teams} applications={applications} onChange={setApplications} onSaveTeam={onSaveTeam} onDecision={onCoachDecision} />
       case "brackets":
       case "schedule":
       case "results":

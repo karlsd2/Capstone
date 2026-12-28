@@ -1,14 +1,15 @@
 # TaekFlow API foundation
 
-This folder contains the Phase 1 and Phase 2 Express API foundation. It provides a health endpoint, Prisma configuration, account and role persistence, Argon2id password hashing, and PostgreSQL-backed Express Sessions. Competition domain models and business endpoints will be added in later phases.
+This folder contains the Phase 1–4 Express API foundation. It provides a health endpoint, Prisma configuration, account and role persistence, Argon2id password hashing, PostgreSQL-backed Express Sessions, coach applications, teams, team memberships, and official verification decisions.
 
 ## Run locally
 
 1. Copy `.env.example` to `.env` and update `DATABASE_URL` and `SESSION_SECRET`.
 2. Run `npm run db:generate`.
-3. Run `npm run db:migrate -- --name phase2_accounts` for a new local database.
-4. Run `npm run server:dev`.
-5. Open `http://localhost:4000/api/health`.
+3. Run `npm run db:migrate` for a new local database.
+4. Run `npm exec prisma db seed` to load the demo accounts, teams, and applications.
+5. Run `npm run server:dev`.
+6. Open `http://localhost:4000/api/health`.
 
 When `DATABASE_URL` is empty, the API reports `database: "not_configured"` so the server can be checked before PostgreSQL is installed. When configured, the endpoint runs a database connectivity check.
 
@@ -19,3 +20,17 @@ When `DATABASE_URL` is empty, the API reports `database: "not_configured"` so th
 - `GET /api/auth/session`
 - `POST /api/auth/workspace`
 - `POST /api/auth/logout`
+
+## Phase 4 coach and team endpoints
+
+- `GET /api/teams` and `GET /api/teams/:id` (public team directory)
+- `GET /api/teams/mine` (authenticated account memberships)
+- `POST /api/teams` (verified Head Coach only)
+- `PATCH /api/teams/:id` (assigned Head Coach only)
+- `POST /api/coach-applications` (public application submission)
+- `POST /api/coach-applications/status` (public status lookup with application credentials)
+- `PATCH /api/coach-applications/:id/resubmit` (correction resubmission)
+- `GET /api/coach-applications` (Official/System Administrator only)
+- `PATCH /api/coach-applications/:id/decision` (Official/System Administrator review)
+
+Official approval creates a proposed team or assigns the applicant to an existing team in one transaction. The service rejects duplicate team assignments and conflicting Head Coach memberships while allowing multiple Assistant Coaches.

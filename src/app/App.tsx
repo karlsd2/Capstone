@@ -1,6 +1,6 @@
 import { readTournaments, TournamentCatalog, tournamentsStorageKey } from "./lib/tournamentCatalog"
-import { addCoachActivity, readCoachApplications } from "./lib/coachApplications"
-import { findTeam, mockTeams, withApprovedStaff, type Team } from "./lib/teams"
+import { addCoachActivity, readCoachApplications, type CoachApplication } from "./lib/coachApplications"
+import { findTeam, mockTeams, teamCoach, withApprovedStaff, type Team } from "./lib/teams"
 import { useEffect, useRef, useState } from "react"
 import { LoginPage, WorkspacePicker } from "./components/LoginPage"
 import { OfficialDashboard } from "./components/OfficialDashboard"
@@ -17,6 +17,7 @@ import { tournamentStatus } from "./lib/tournamentTiming"
 import { participation, readTournamentRegistrations } from "./lib/registrations"
 import { publishedTeamRecords } from "./lib/rosters"
 import { athleteProfilePrefix } from "./lib/athleteProfiles"
+import { createTeamApi, decideCoachApplicationApi, listCoachApplicationsApi, listTeamsApi, updateTeamApi, type CoachDecisionStatus } from "./lib/apiCoach"
 
 type ViewMode = UserRole | "login" | "guest" | "athlete-register" | "coach-apply" | "coach-status" | "workspaces"
 
@@ -66,6 +67,9 @@ export default function App() {
   }, [catalog])
 
   const [applications, setApplications] = useState(readCoachApplications)
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null)
+  const [authLoading, setAuthLoading] = useState(true)
+  const [publicPage, setPublicPage] = useState<Exclude<ViewMode, UserRole | "workspaces">>("guest")
   function loadTeams(): Team[] {
     try {
       const stored = localStorage.getItem("tkd-region-v-teams")
@@ -75,6 +79,15 @@ export default function App() {
     }
   }
   const [savedTeams, setSavedTeams] = useState(loadTeams)
+  useEffect(() => {
+    let mounted = true
+    listTeamsApi().then(nextTeams => {
+      if (!mounted || !nextTeams.length) return
+      setSavedTeams(nextTeams)
+      try { localStorage.setItem("tkd-region-v-teams", JSON.stringify(nextTeams)) } catch { /* Keep the API result in memory. */ }
+    }).catch(() => { /* Continue with the existing mock teams while the API is unavailable. */ })
+    return () => { mounted = false }
+  }, [])
   useEffect(() => {
     function refreshAssignments(event: StorageEvent) {
       if (event.key === "tkd-region-v-teams" || event.key === null) setSavedTeams(loadTeams())
@@ -88,6 +101,7 @@ export default function App() {
   const saveTeam = (team: Team) => {
     const duplicateName = findTeam(teams.filter(item => item.id !== team.id), team.name)
     if (duplicateName) return
+    const isNewTeam = !teams.some(item => item.id === team.id)
     const updated = teams.some(item => item.id === team.id)
       ? teams.map(item => item.id === team.id ? team : item)
       : [team, ...teams]
@@ -97,10 +111,25 @@ export default function App() {
     } catch {
       // Team edits remain available in this session.
     }
+    if (authUser?.role === "coach" && (isNewTeam || teamCoach(team, authUser.email)?.designation === "Head Coach")) {
+      const request = isNewTeam ? createTeamApi({
+        name: team.name,
+        location: team.location,
+        description: team.description,
+        contactEmail: team.contactEmail,
+        phone: team.phone,
+      }) : updateTeamApi(team.id, {
+        name: team.name,
+        location: team.location,
+        description: team.description,
+        contactEmail: team.contactEmail,
+        phone: team.phone,
+      })
+      request.then(apiTeam => {
+        setSavedTeams(current => current.map(item => item.id === team.id || item.name === team.name ? apiTeam : item))
+      }).catch(() => { /* Keep the optimistic preview team when the API is unavailable. */ })
+    }
   }
-  const [authUser, setAuthUser] = useState<AuthUser | null>(null)
-  const [authLoading, setAuthLoading] = useState(true)
-  const [publicPage, setPublicPage] = useState<Exclude<ViewMode, UserRole | "workspaces">>("guest")
   useEffect(() => {
     let mounted = true
     getApiSession()
@@ -117,6 +146,15 @@ export default function App() {
   const viewMode: ViewMode = authLoading ? "guest" : authUser
     ? requiresWorkspace ? "workspaces" : authUser.role
     : publicPage
+
+  useEffect(() => {
+    if (!authUser || (authUser.role !== "official" && authUser.role !== "admin")) return
+    let mounted = true
+    listCoachApplicationsApi().then(nextApplications => {
+      if (mounted && nextApplications.length) setApplications(nextApplications)
+    }).catch(() => { /* Keep local preview applications if the API is unavailable. */ })
+    return () => { mounted = false }
+  }, [authUser?.email, authUser?.role])
 
   function handleLogin(nextUser: AuthUser) {
     const current = readCoachApplications()
@@ -138,6 +176,17 @@ export default function App() {
     } catch {
       // Keep the current workspace active when the API rejects an unassigned role.
     }
+  }
+
+  async function handleCoachDecision(application: CoachApplication, decision: CoachDecisionStatus, remarks: string) {
+    const result = await decideCoachApplicationApi(application.id, decision, remarks)
+    setApplications(current => current.map(item => item.id === result.application.id ? result.application : item))
+    if (result.team) {
+      setSavedTeams(current => current.some(item => item.id === result.team!.id)
+        ? current.map(item => item.id === result.team!.id ? result.team! : item)
+        : [result.team!, ...current])
+    }
+    return result
   }
 
   useEffect(() => {
@@ -175,6 +224,7 @@ export default function App() {
             user={user}
             onLogout={handleLogout}
             onRoleSwitch={handleRoleSwitch}
+            onCoachDecision={handleCoachDecision}
           />
         )}
         {viewMode === "admin" && user?.role === "admin" && (

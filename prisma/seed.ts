@@ -11,6 +11,42 @@ const demoAccounts: Array<{ email: string; fullName: string; roles: RoleCode[] }
   { email: "m.gonzales@tkdv.ph", fullName: "Marites Gonzales", roles: ["HEAD_COACH"] },
   { email: "i.lopez@tkdv.ph", fullName: "Irene Lopez", roles: ["ASSISTANT_COACH"] },
   { email: "p.santos@tkdv.ph", fullName: "Pedro Santos", roles: ["ATHLETE"] },
+  { email: "a.villanueva@tkdv.ph", fullName: "Ana Villanueva", roles: ["HEAD_COACH"] },
+  { email: "r.flores@tkdv.ph", fullName: "Roberto Flores", roles: ["HEAD_COACH"] },
+  { email: "e.santos@tkdv.ph", fullName: "Eduardo Santos", roles: ["HEAD_COACH"] },
+  { email: "c.reyes@tkdv.ph", fullName: "Carla Reyes", roles: ["HEAD_COACH"] },
+  { email: "l.soriano@tkdv.ph", fullName: "Luis Soriano", roles: ["ASSISTANT_COACH"] },
+  { email: "m.ramos@tkdv.ph", fullName: "Mia Ramos", roles: ["ASSISTANT_COACH"] },
+]
+
+const demoTeams = [
+  { name: "Naga TKD Academy", location: "Naga City, Camarines Sur", head: "m.gonzales@tkdv.ph", assistants: ["i.lopez@tkdv.ph"] },
+  { name: "CamSur TKD Club", location: "Pili, Camarines Sur", head: "r.delacruz@tkdv.ph", assistants: [] },
+  { name: "Legazpi City TKD", location: "Legazpi City, Albay", head: "a.villanueva@tkdv.ph", assistants: [] },
+  { name: "Sorsogon TKD", location: "Sorsogon City", head: "r.flores@tkdv.ph", assistants: [] },
+  { name: "Bicol Warriors TKD", location: "Daet, Camarines Norte", head: "e.santos@tkdv.ph", assistants: [] },
+  { name: "Albay TKD Academy", location: "Legazpi City, Albay", head: "c.reyes@tkdv.ph", assistants: [] },
+]
+
+const demoApplications = [
+  {
+    reference: "CA-2026-1001", status: "APPROVED" as const, fullName: "Marites Gonzales", email: "m.gonzales@tkdv.ph",
+    contact: "+63 917 586 4312", address: "Naga City, Camarines Sur", licenseNumber: "NCC-2048",
+    issuingOrganization: "Philippine Taekwondo Association", expirationDate: "2027-12-31", experience: "Eight years coaching regional Kyorugi athletes.",
+    designation: "HEAD_COACH" as const, teamType: "EXISTING" as const, teamName: "Naga TKD Academy", teamLocation: "Naga City, Camarines Sur",
+    certificateName: "coaching-certificate.pdf", certificateSize: 842000, certificateType: "application/pdf",
+    affiliationDocumentName: "team-endorsement.pdf", affiliationDocumentSize: 424000, affiliationDocumentType: "application/pdf",
+    administratorRemarks: "", notification: "Your Head Coach application was approved. Your Coach account is now active.",
+  },
+  {
+    reference: "CA-2026-1002", status: "UNDER_REVIEW" as const, fullName: "Celia Fernandez", email: "celia.fernandez@email.com",
+    contact: "+63 918 440 1182", address: "Iriga City, Camarines Sur", licenseNumber: "NCC-1971",
+    issuingOrganization: "Philippine Taekwondo Association", expirationDate: "2027-03-31", experience: "Five years coaching junior Poomsae competitors.",
+    designation: "HEAD_COACH" as const, teamType: "NEW" as const, teamName: "Iriga Elite Taekwondo", teamLocation: "Iriga City, Camarines Sur",
+    certificateName: "ncc-1971.pdf", certificateSize: 712000, certificateType: "application/pdf",
+    affiliationDocumentName: "club-registration.pdf", affiliationDocumentSize: 506000, affiliationDocumentType: "application/pdf",
+    administratorRemarks: "Credentials assigned for validation.", notification: "Your coach application is under review.",
+  },
 ]
 
 const passwordHash = await argon2.hash(demoPassword, { type: argon2.argon2id })
@@ -35,6 +71,48 @@ for (const account of demoAccounts) {
       create: { accountId: saved.id, role },
     })
   }
+}
+
+for (const team of demoTeams) {
+  const savedTeam = await prisma.team.upsert({
+    where: { normalizedName: team.name.toLowerCase() },
+    update: { name: team.name, location: team.location },
+    create: { name: team.name, normalizedName: team.name.toLowerCase(), location: team.location },
+  })
+  for (const [email, designation] of [[team.head, "HEAD_COACH"], ...team.assistants.map(email => [email, "ASSISTANT_COACH"])] as Array<[string, "HEAD_COACH" | "ASSISTANT_COACH"]>) {
+    const account = await prisma.userAccount.findUnique({ where: { email } })
+    if (!account) continue
+    await prisma.roleAssignment.upsert({
+      where: { accountId_role: { accountId: account.id, role: designation } },
+      update: {}, create: { accountId: account.id, role: designation },
+    })
+    await prisma.teamMembership.upsert({
+      where: { teamId_accountId: { teamId: savedTeam.id, accountId: account.id } },
+      update: { designation, status: "ACTIVE" },
+      create: { teamId: savedTeam.id, accountId: account.id, designation, status: "ACTIVE" },
+    })
+  }
+}
+
+for (const application of demoApplications) {
+  const account = await prisma.userAccount.findUnique({ where: { email: application.email } })
+  const team = application.teamType === "EXISTING"
+    ? await prisma.team.findUnique({ where: { normalizedName: application.teamName.toLowerCase() } })
+    : null
+  await prisma.coachApplication.upsert({
+    where: { reference: application.reference },
+    update: { ...application, accountId: account?.id, teamId: team?.id },
+    create: {
+      ...application,
+      passwordHash: passwordHash,
+      accountId: account?.id,
+      teamId: team?.id,
+      history: { create: [
+        { status: "PENDING_VERIFICATION", actor: "Applicant" },
+        { status: application.status, actor: "Elena Navarro", remarks: application.administratorRemarks || undefined },
+      ] },
+    },
+  })
 }
 
 await prisma.$disconnect()
