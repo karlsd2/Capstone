@@ -52,7 +52,7 @@ function mapAuthUser(payload: ApiAuthPayload): ApiAuthUser {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), 8000)
   let response: Response
@@ -77,7 +77,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export async function loginWithApi(email: string, password: string) {
-  const payload = await request<ApiAuthPayload>("/api/auth/login", {
+  const payload = await apiRequest<ApiAuthPayload>("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
   })
@@ -85,7 +85,7 @@ export async function loginWithApi(email: string, password: string) {
 }
 
 export async function registerAthleteWithApi(input: { email: string; password: string; fullName: string }) {
-  const payload = await request<ApiAuthPayload>("/api/auth/register/athlete", {
+  const payload = await apiRequest<ApiAuthPayload>("/api/auth/register/athlete", {
     method: "POST",
     body: JSON.stringify({
       email: input.email.trim().toLowerCase(),
@@ -97,7 +97,7 @@ export async function registerAthleteWithApi(input: { email: string; password: s
 }
 
 export async function getApiSession() {
-  const payload = await request<ApiAuthPayload>("/api/auth/session")
+  const payload = await apiRequest<ApiAuthPayload>("/api/auth/session")
   return mapAuthUser(payload)
 }
 
@@ -111,7 +111,7 @@ export async function switchApiWorkspace(role: UserRole, availableApiRoles?: str
   const apiRole = role === "coach" && availableApiRoles?.includes("ASSISTANT_COACH") && !availableApiRoles.includes("HEAD_COACH")
     ? "ASSISTANT_COACH"
     : roleMap[role]
-  const payload = await request<ApiAuthPayload>("/api/auth/workspace", {
+  const payload = await apiRequest<ApiAuthPayload>("/api/auth/workspace", {
     method: "POST",
     body: JSON.stringify({ role: apiRole }),
   })
@@ -119,7 +119,7 @@ export async function switchApiWorkspace(role: UserRole, availableApiRoles?: str
 }
 
 export async function logoutApi() {
-  await request<{ ok: true }>("/api/auth/logout", { method: "POST" })
+  await apiRequest<{ ok: true }>("/api/auth/logout", { method: "POST" })
 }
 
 export function apiErrorMessage(error: unknown) {

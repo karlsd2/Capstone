@@ -49,6 +49,7 @@ interface Props {
   onSaveTeam: (team: Team) => void;
   initialReview?: CoachApplication;
   onDismiss?: (message?: string) => void;
+  onDecision?: (application: CoachApplication, decision: Decision, remarks: string) => Promise<{ application: CoachApplication; team?: Team; teamAction?: string }>;
 }
 
 function VerifiedCoachCard({ account, teams }: { account: typeof verifiedAccounts[number]; teams: Team[] }) {
@@ -90,7 +91,7 @@ function VerifiedCoachCard({ account, teams }: { account: typeof verifiedAccount
   );
 }
 
-export function CoachVerificationView({ actor: user, teams, applications, onChange, onSaveTeam, initialReview, onDismiss }: Props) {
+export function CoachVerificationView({ actor: user, teams, applications, onChange, onSaveTeam, initialReview, onDismiss, onDecision }: Props) {
   const [filter, setFilter] = useState<typeof tabs[number]>("All");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("Newest");
@@ -137,17 +138,28 @@ export function CoachVerificationView({ actor: user, teams, applications, onChan
     onDismiss?.(message);
   }
 
-  function applyDecision() {
+  async function applyDecision() {
     if (!selected || !decision || own(selected) || !isPendingCoach(selected) || selected.status === "Requires Correction") return;
     if ((decision === "Rejected" || decision === "Requires Correction") && !remarks.trim()) {
       setError("Explain the rejection or the corrections the applicant needs to make.");
       return;
     }
-    const latest = readCoachApplications();
+    const latest = onDecision ? applications : readCoachApplications();
     const current = latest.find(item => item.id === selected.id);
     if (!current || current.updatedAt !== selected.updatedAt || current.status !== selected.status) {
       onChange(latest);
       closeReview("This application changed. Reopen it to review the latest information.");
+      return;
+    }
+    if (onDecision) {
+      try {
+        const result = await onDecision(current, decision, remarks.trim());
+        if (result.team) onSaveTeam(result.team);
+        onChange(applications.map(item => item.id === result.application.id ? result.application : item));
+        closeReview(result.application.fullName + " Â· " + result.application.status);
+      } catch (error) {
+        setError(error instanceof Error ? error.message : "Could not save the decision.");
+      }
       return;
     }
     let teamAction = "";

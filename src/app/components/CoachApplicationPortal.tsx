@@ -30,6 +30,8 @@ import {
   type CoachApplication,
   type UploadedDocument,
 } from "../lib/coachApplications";
+import { apiErrorMessage } from "../lib/apiAuth";
+import { createCoachApplicationApi, getCoachApplicationStatusApi, resubmitCoachApplicationApi } from "../lib/apiCoach";
 
 type PortalMode = "apply" | "status";
 type Draft = {
@@ -347,6 +349,20 @@ export function CoachApplicationPortal({
       affiliationDocument: draft.affiliationDocument!,
     };
     setSaving(true);
+    if (!editingId) {
+      try {
+        const remote = await createCoachApplicationApi({ ...payload, password: draft.password });
+        reviewFiles.set(remote.id, files);
+        setApplication(remote);
+        resetDraft();
+        setMode("status");
+      } catch (error) {
+        setError(apiErrorMessage(error));
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     try {
       const account = resolveAccount(payload.email, existingTeams)
       if (account?.blocked) {
@@ -371,9 +387,25 @@ export function CoachApplicationPortal({
     }
     let saved: CoachApplication;
     if (editingId) {
-      const previous = readCoachApplications().find((item) => item.id === editingId);
+      const previous = application?.id === editingId ? application : readCoachApplications().find((item) => item.id === editingId);
       if (!previous || previous.status !== "Requires Correction") {
         setError("The application status changed. Check its status before resubmitting.");
+        return;
+      }
+      if (!previous.id.startsWith("coach-app-")) {
+        setSaving(true);
+        try {
+          saved = await resubmitCoachApplicationApi(previous.id, { ...payload, password: draft.password });
+        } catch (error) {
+          setError(apiErrorMessage(error));
+          return;
+        } finally {
+          setSaving(false);
+        }
+        reviewFiles.set(saved.id, files);
+        setApplication(saved);
+        resetDraft();
+        setMode("status");
         return;
       }
       const timestamp = new Date().toLocaleString("en-PH");
@@ -413,13 +445,18 @@ export function CoachApplicationPortal({
       (item) => item.reference.toLowerCase() === query || item.email.toLowerCase() === query,
     );
     try {
+      const reference = found?.reference ?? lookup.trim().toUpperCase();
+      const email = found?.email ?? lookup.trim().toLowerCase();
+      const remote = await getCoachApplicationStatusApi({ reference, email, password: lookupPassword });
+      setLookupPassword("");
+      setError("");
+      setApplication(remote);
+      return;
+    } catch {
       if (!found || resolveAccount(found.email, existingTeams)?.blocked || !await matchesPassword(found.email, lookupPassword)) {
         setError("Check your reference or email and application password.");
         return;
       }
-    } catch {
-      setError("Could not check this application. Check browser storage and try again.");
-      return;
     }
     setLookupPassword("");
     setError("");

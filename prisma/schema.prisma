@@ -20,6 +20,29 @@ enum RoleCode {
   SYSTEM_ADMIN
 }
 
+enum CoachApplicationStatus {
+  PENDING_VERIFICATION
+  UNDER_REVIEW
+  REQUIRES_CORRECTION
+  APPROVED
+  REJECTED
+}
+
+enum CoachDesignation {
+  HEAD_COACH
+  ASSISTANT_COACH
+}
+
+enum ApplicationTeamType {
+  EXISTING
+  NEW
+}
+
+enum MembershipStatus {
+  ACTIVE
+  REMOVED
+}
+
 model UserAccount {
   id           String         @id @default(cuid())
   email        String         @unique @db.VarChar(254)
@@ -29,6 +52,8 @@ model UserAccount {
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
   roles        RoleAssignment[]
+  coachApplications CoachApplication[] @relation("CoachApplicantAccount")
+  teamMemberships TeamMembership[]
 
   @@index([status])
   @@map("user_accounts")
@@ -44,4 +69,101 @@ model RoleAssignment {
   @@unique([accountId, role])
   @@index([role])
   @@map("role_assignments")
+}
+
+// Managed by connect-pg-simple for Express sessions. Keeping the table in the
+// Prisma schema prevents development migrations from treating it as drift.
+model Session {
+  sid    String   @id @db.VarChar
+  sess   Json     @db.Json
+  expire DateTime @db.Timestamp(6)
+
+  @@index([expire], map: "IDX_session_expire")
+  @@map("session")
+}
+
+model Team {
+  id             Int                @id @default(autoincrement())
+  name           String             @db.VarChar(100)
+  normalizedName String             @unique @db.VarChar(100)
+  location       String             @db.VarChar(160)
+  description    String?
+  contactEmail   String?            @db.VarChar(254)
+  phone          String?            @db.VarChar(32)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  memberships    TeamMembership[]
+  applications   CoachApplication[]
+
+  @@index([name])
+  @@map("teams")
+}
+
+model TeamMembership {
+  id          String           @id @default(cuid())
+  teamId      Int
+  accountId   String
+  designation CoachDesignation
+  status      MembershipStatus @default(ACTIVE)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  team        Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  account     UserAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, accountId])
+  @@index([accountId, status])
+  @@index([teamId, designation, status])
+  @@map("team_memberships")
+}
+
+model CoachApplication {
+  id                      String                  @id @default(cuid())
+  reference               String                  @unique @db.VarChar(32)
+  status                  CoachApplicationStatus  @default(PENDING_VERIFICATION)
+  fullName                String                  @db.VarChar(100)
+  email                   String                  @db.VarChar(254)
+  contact                 String                  @db.VarChar(40)
+  address                 String                  @db.VarChar(200)
+  licenseNumber           String                  @db.VarChar(80)
+  issuingOrganization     String                  @db.VarChar(120)
+  expirationDate          String?                 @db.VarChar(20)
+  experience              String                  @db.VarChar(1000)
+  certificateName         String                  @db.VarChar(255)
+  certificateSize         Int
+  certificateType         String                  @db.VarChar(120)
+  designation             CoachDesignation
+  teamType                ApplicationTeamType
+  teamName                String                  @db.VarChar(100)
+  teamLocation            String                  @db.VarChar(160)
+  affiliationDocumentName String                  @db.VarChar(255)
+  affiliationDocumentSize Int
+  affiliationDocumentType String                  @db.VarChar(120)
+  passwordHash            String?
+  administratorRemarks    String                  @default("")
+  notification            String?
+  accountId               String?
+  teamId                  Int?
+  submittedAt             DateTime                @default(now())
+  updatedAt               DateTime                @updatedAt
+  account                 UserAccount?            @relation("CoachApplicantAccount", fields: [accountId], references: [id], onDelete: SetNull)
+  team                    Team?                   @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  history                 CoachApplicationHistory[]
+
+  @@index([status])
+  @@index([email])
+  @@index([teamId])
+  @@map("coach_applications")
+}
+
+model CoachApplicationHistory {
+  id            String                 @id @default(cuid())
+  applicationId String
+  status        CoachApplicationStatus
+  actor         String                 @db.VarChar(100)
+  remarks       String?
+  createdAt     DateTime               @default(now())
+  application   CoachApplication      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, createdAt])
+  @@map("coach_application_history")
 }
