@@ -25,6 +25,8 @@ export interface Team {
   gold: number
   silver: number
   bronze: number
+  /** Internal marker used to keep server-backed athlete counts authoritative. */
+  apiBacked?: boolean
 }
 
 const emptyRecord = { athletes: 0, tournaments: 0, wins: 0, losses: 0, gold: 0, silver: 0, bronze: 0 }

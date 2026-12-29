@@ -43,17 +43,28 @@ enum MembershipStatus {
   REMOVED
 }
 
+enum AthleteTeamRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
 model UserAccount {
-  id           String         @id @default(cuid())
-  email        String         @unique @db.VarChar(254)
-  fullName     String         @db.VarChar(100)
-  passwordHash String
-  status       AccountStatus  @default(ACTIVE)
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
-  roles        RoleAssignment[]
-  coachApplications CoachApplication[] @relation("CoachApplicantAccount")
-  teamMemberships TeamMembership[]
+  id                          String                  @id @default(cuid())
+  email                       String                  @unique @db.VarChar(254)
+  fullName                    String                  @db.VarChar(100)
+  passwordHash                String
+  status                      AccountStatus           @default(ACTIVE)
+  createdAt                   DateTime                @default(now())
+  updatedAt                   DateTime                @updatedAt
+  roles                       RoleAssignment[]
+  coachApplications           CoachApplication[]      @relation("CoachApplicantAccount")
+  teamMemberships             TeamMembership[]
+  athleteProfile              AthleteProfile?
+  athleteJoinRequests         AthleteTeamRequest[]    @relation("AthleteJoinRequester")
+  reviewedAthleteJoinRequests AthleteTeamRequest[]    @relation("AthleteJoinReviewer")
+  athleteMemberships          AthleteTeamMembership[]
 
   @@index([status])
   @@map("user_accounts")
@@ -83,20 +94,76 @@ model Session {
 }
 
 model Team {
-  id             Int                @id @default(autoincrement())
-  name           String             @db.VarChar(100)
-  normalizedName String             @unique @db.VarChar(100)
-  location       String             @db.VarChar(160)
-  description    String?
-  contactEmail   String?            @db.VarChar(254)
-  phone          String?            @db.VarChar(32)
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
-  memberships    TeamMembership[]
-  applications   CoachApplication[]
+  id                 Int                     @id @default(autoincrement())
+  name               String                  @db.VarChar(100)
+  normalizedName     String                  @unique @db.VarChar(100)
+  location           String                  @db.VarChar(160)
+  description        String?
+  contactEmail       String?                 @db.VarChar(254)
+  phone              String?                 @db.VarChar(32)
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  memberships        TeamMembership[]
+  applications       CoachApplication[]
+  athleteRequests    AthleteTeamRequest[]
+  athleteMemberships AthleteTeamMembership[]
 
   @@index([name])
   @@map("teams")
+}
+
+model AthleteProfile {
+  id               String      @id @default(cuid())
+  accountId        String      @unique
+  birthdate        String?     @db.VarChar(20)
+  gender           String?     @db.VarChar(20)
+  phone            String?     @db.VarChar(40)
+  address          String?     @db.VarChar(200)
+  emergencyContact String?     @db.VarChar(120)
+  weightKg         String?     @db.VarChar(20)
+  division         String?     @db.VarChar(120)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  account          UserAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("athlete_profiles")
+}
+
+model AthleteTeamRequest {
+  id               String                   @id @default(cuid())
+  athleteAccountId String
+  teamId           Int
+  status           AthleteTeamRequestStatus @default(PENDING)
+  message          String?
+  reviewerRemarks  String?
+  reviewedBy       String?
+  reviewedAt       DateTime?
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @updatedAt
+  athlete          UserAccount              @relation("AthleteJoinRequester", fields: [athleteAccountId], references: [id], onDelete: Cascade)
+  team             Team                     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  reviewer         UserAccount?             @relation("AthleteJoinReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@unique([athleteAccountId, teamId])
+  @@index([teamId, status])
+  @@index([athleteAccountId, status])
+  @@map("athlete_team_requests")
+}
+
+model AthleteTeamMembership {
+  id               String           @id @default(cuid())
+  athleteAccountId String
+  teamId           Int
+  status           MembershipStatus @default(ACTIVE)
+  joinedAt         DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  athlete          UserAccount      @relation(fields: [athleteAccountId], references: [id], onDelete: Cascade)
+  team             Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([athleteAccountId, teamId])
+  @@index([teamId, status])
+  @@index([athleteAccountId, status])
+  @@map("athlete_team_memberships")
 }
 
 model TeamMembership {
@@ -117,36 +184,36 @@ model TeamMembership {
 }
 
 model CoachApplication {
-  id                      String                  @id @default(cuid())
-  reference               String                  @unique @db.VarChar(32)
-  status                  CoachApplicationStatus  @default(PENDING_VERIFICATION)
-  fullName                String                  @db.VarChar(100)
-  email                   String                  @db.VarChar(254)
-  contact                 String                  @db.VarChar(40)
-  address                 String                  @db.VarChar(200)
-  licenseNumber           String                  @db.VarChar(80)
-  issuingOrganization     String                  @db.VarChar(120)
-  expirationDate          String?                 @db.VarChar(20)
-  experience              String                  @db.VarChar(1000)
-  certificateName         String                  @db.VarChar(255)
+  id                      String                    @id @default(cuid())
+  reference               String                    @unique @db.VarChar(32)
+  status                  CoachApplicationStatus    @default(PENDING_VERIFICATION)
+  fullName                String                    @db.VarChar(100)
+  email                   String                    @db.VarChar(254)
+  contact                 String                    @db.VarChar(40)
+  address                 String                    @db.VarChar(200)
+  licenseNumber           String                    @db.VarChar(80)
+  issuingOrganization     String                    @db.VarChar(120)
+  expirationDate          String?                   @db.VarChar(20)
+  experience              String                    @db.VarChar(1000)
+  certificateName         String                    @db.VarChar(255)
   certificateSize         Int
-  certificateType         String                  @db.VarChar(120)
+  certificateType         String                    @db.VarChar(120)
   designation             CoachDesignation
   teamType                ApplicationTeamType
-  teamName                String                  @db.VarChar(100)
-  teamLocation            String                  @db.VarChar(160)
-  affiliationDocumentName String                  @db.VarChar(255)
+  teamName                String                    @db.VarChar(100)
+  teamLocation            String                    @db.VarChar(160)
+  affiliationDocumentName String                    @db.VarChar(255)
   affiliationDocumentSize Int
-  affiliationDocumentType String                  @db.VarChar(120)
+  affiliationDocumentType String                    @db.VarChar(120)
   passwordHash            String?
-  administratorRemarks    String                  @default("")
+  administratorRemarks    String                    @default("")
   notification            String?
   accountId               String?
   teamId                  Int?
-  submittedAt             DateTime                @default(now())
-  updatedAt               DateTime                @updatedAt
-  account                 UserAccount?            @relation("CoachApplicantAccount", fields: [accountId], references: [id], onDelete: SetNull)
-  team                    Team?                   @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  submittedAt             DateTime                  @default(now())
+  updatedAt               DateTime                  @updatedAt
+  account                 UserAccount?              @relation("CoachApplicantAccount", fields: [accountId], references: [id], onDelete: SetNull)
+  team                    Team?                     @relation(fields: [teamId], references: [id], onDelete: SetNull)
   history                 CoachApplicationHistory[]
 
   @@index([status])
@@ -162,7 +229,7 @@ model CoachApplicationHistory {
   actor         String                 @db.VarChar(100)
   remarks       String?
   createdAt     DateTime               @default(now())
-  application   CoachApplication      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  application   CoachApplication       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 
   @@index([applicationId, createdAt])
   @@map("coach_application_history")

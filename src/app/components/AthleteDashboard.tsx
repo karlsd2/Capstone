@@ -16,6 +16,7 @@ import { athleteAge, athleteProfileDefaults, readAthleteProfile, removeAthletePr
 import { dateFromKey, dateKey } from "../lib/tournamentCalendar";
 import { athleteStandings, readPublishedRankings } from "../lib/publishedRankings";
 import { teamPublishedResults } from "../lib/publishedResults";
+import { createAthleteJoinRequestApi, getAthleteWorkspaceApi, toRosterJoinRequest, updateAthleteProfileApi, withdrawAthleteJoinRequestApi, type ApiAthleteJoinRequest } from "../lib/apiAthlete";
 import { createContext, useContext, useEffect, useState } from "react";
 import {
   LayoutDashboard, User, Users, Search, ClipboardList,
@@ -52,7 +53,7 @@ type JoinStatus = RosterJoinRequest["status"];
 
 type AthleteRequest = {
   id: string; requestId: number; teamId: number; team: string; coach: string; location: string;
-  athleteId: string; requestDate: string; status: JoinStatus;
+  athleteId: string; requestDate: string; status: JoinStatus; apiId?: string;
 };
 
 const AthleteRequests = createContext<AthleteRequest[]>([]);
@@ -316,11 +317,12 @@ function AthletePerformanceView({ membership }: { membership: AthleteRequest }) 
 
 // ─── PROFILE VIEW ─────────────────────────────────────────────────────────────
 
-function ProfileView({ user, profile, onSave, setView }: {
+function ProfileView({ user, profile, onSave, setView, apiEnabled }: {
   user: AuthUser;
   profile?: AthleteProfile;
   onSave: (profile: AthleteProfile) => void;
   setView: (view: AthleteView) => void;
+  apiEnabled?: boolean;
 }) {
   const requests = useContext(AthleteRequests);
   const membership = requests.find(request => request.status === "Accepted");
@@ -340,7 +342,7 @@ function ProfileView({ user, profile, onSave, setView }: {
     setDraft(current => current && { ...current, [field]: value });
   }
 
-  function submit(event: React.FormEvent<HTMLFormElement>) {
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft) return;
     const weight = Number(draft.weightKg);
@@ -351,6 +353,11 @@ function ProfileView({ user, profile, onSave, setView }: {
     }
     try {
       const updated = saveAthleteProfile(user.email, { ...draft, weightKg: String(weight) }, athleteId);
+      if (apiEnabled) await updateAthleteProfileApi({
+        fullName: draft.name,
+        birthdate: draft.birthdate, gender: draft.gender, phone: draft.phone, address: draft.address,
+        emergencyContact: draft.emergencyContact, weightKg: String(weight), division: draft.division,
+      });
       onSave(updated);
       setDraft(undefined);
       setError("");
@@ -484,7 +491,7 @@ function ProfileView({ user, profile, onSave, setView }: {
 
 function MyTeamView({ setView, onWithdraw }: {
   setView: (view: AthleteView) => void;
-  onWithdraw: (request: AthleteRequest) => boolean;
+  onWithdraw: (request: AthleteRequest) => boolean | Promise<boolean>;
 }) {
   const requests = useContext(AthleteRequests);
   const membership = requests.find(request => request.status === "Accepted");
@@ -494,11 +501,11 @@ function MyTeamView({ setView, onWithdraw }: {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  function confirmWithdrawal(request: AthleteRequest) {
+  async function confirmWithdrawal(request: AthleteRequest) {
     setNotice("");
     setError("");
     try {
-      if (onWithdraw(request)) {
+      if (await onWithdraw(request)) {
         setNotice("Request withdrawn. You can now request to join a team.");
       } else {
         setError("This request has already changed. Check Join Requests for its current status.");
@@ -589,8 +596,8 @@ function MyTeamView({ setView, onWithdraw }: {
 
 // ─── FIND TEAM VIEW ───────────────────────────────────────────────────────────
 
-function FindTeamView({ teams, user, setView, onRequest }: {
-  teams: Team[]; user: AuthUser; setView: (view: AthleteView) => void; onRequest: () => void;
+function FindTeamView({ teams, user, setView, onRequest, apiEnabled }: {
+  teams: Team[]; user: AuthUser; setView: (view: AthleteView) => void; onRequest: () => void; apiEnabled?: boolean;
 }) {
   const requests = useContext(AthleteRequests);
   const [search, setSearch] = useState("");
@@ -605,7 +612,7 @@ function FindTeamView({ teams, user, setView, onRequest }: {
     return terms.every(term => searchable.includes(term));
   }).sort((a, b) => a.name.localeCompare(b.name));
 
-  function sendRequest(team: Team) {
+  async function sendRequest(team: Team) {
     setError("");
     if (!readCoachSettings(team.headCoach.email).discoverable) {
       setError("This team is no longer accepting requests through team search.");
@@ -620,6 +627,11 @@ function FindTeamView({ teams, user, setView, onRequest }: {
     }
 
     try {
+      if (apiEnabled) {
+        await createAthleteJoinRequestApi(team.id);
+        onRequest();
+        return;
+      }
       const existing = requestsForTeam(team.id);
       const profile = readAthleteProfile(athleteEmail);
       const id = Math.max(0, ...existing.map(request => request.id)) + 1;
@@ -1094,21 +1106,69 @@ export function AthleteDashboard({ teams, user, onLogout, onRoleSwitch }: Athlet
   } catch { /* Keep alerts unread when storage is unavailable. */ }
 
   const [, refreshRequests] = useState(0);
+  const [apiRefresh, setApiRefresh] = useState(0);
+  const apiEnabled = Boolean(user.apiRoles?.includes("ATHLETE"));
+  const email = user.email.trim().toLowerCase();
+  const [remoteRequests, setRemoteRequests] = useState<ApiAthleteJoinRequest[]>([]);
+  useEffect(() => {
+    if (!apiEnabled) {
+      setRemoteRequests([]);
+      return;
+    }
+    let mounted = true;
+    getAthleteWorkspaceApi().then(workspace => {
+      if (!mounted) return;
+      setRemoteRequests(workspace.requests);
+      if (workspace.profile) {
+        const current = readAthleteProfile(email);
+        saveAthleteProfile(email, {
+          name: current?.name ?? workspace.account.fullName,
+          birthdate: workspace.profile.birthdate,
+          gender: workspace.profile.gender,
+          phone: workspace.profile.phone,
+          address: workspace.profile.address,
+          emergencyContact: workspace.profile.emergencyContact,
+          weightKg: workspace.profile.weightKg,
+          division: workspace.profile.division,
+        }, current?.id ?? workspace.profile.id);
+      }
+    }).catch(() => {
+      if (mounted) setRemoteRequests([]);
+    });
+    return () => { mounted = false; };
+  }, [apiEnabled, email, apiRefresh]);
   useEffect(() => {
     const refresh = () => refreshRequests(value => value + 1);
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
   }, []);
-  const email = user.email.trim().toLowerCase();
   const profile = readAthleteProfile(email);
   const displayUser = { ...user, name: profile?.name ?? user.name };
-  const requests = teams.flatMap(team => requestsForTeam(team.id)
+  const localRequests = teams.flatMap(team => requestsForTeam(team.id)
     .filter(request => request.athleteEmail?.trim().toLowerCase() === email)
     .map(request => ({
       ...request, id: `${team.id}:${request.id}`, requestId: request.id, teamId: team.id, team: team.name,
       coach: team.headCoach.name, location: team.location,
     }))).sort((a, b) => (Date.parse(b.requestDate) || 0) - (Date.parse(a.requestDate) || 0) ||
       b.requestId - a.requestId);
+  const apiMappedRequests = remoteRequests.map((request, index) => {
+    const local = toRosterJoinRequest(request, index);
+    return {
+      ...local,
+      id: `api:${request.id}`,
+      requestId: local.id,
+      teamId: request.teamId,
+      team: request.team.name,
+      coach: request.team.headCoach.name,
+      location: request.team.location,
+    } satisfies AthleteRequest;
+  });
+  const requestMap = new Map<string, AthleteRequest>();
+  for (const request of [...apiMappedRequests, ...localRequests]) {
+    const key = request.apiId ? `api:${request.apiId}` : `${request.teamId}:${request.athleteId}`;
+    if (!requestMap.has(key)) requestMap.set(key, request);
+  }
+  const requests = [...requestMap.values()].sort((a, b) => (Date.parse(b.requestDate) || 0) - (Date.parse(a.requestDate) || 0) || b.requestId - a.requestId);
   const pendingCount = requests.filter((r) => r.status === "Pending").length;
   const membership = requests.find(request => request.status === "Accepted");
   const competitionView = view === "event-calendar" || view === "belt-progress" || view === "rankings";
@@ -1161,15 +1221,25 @@ export function AthleteDashboard({ teams, user, onLogout, onRoleSwitch }: Athlet
   const renderView = () => {
     switch (currentView) {
       case "dashboard": return <DashboardView openCalendar={(day, tournamentId) => setPage({ view: "event-calendar", day, tournamentId })} user={displayUser} avatarUrl={profile?.avatarDataUrl} setView={setView} />;
-      case "profile": return <ProfileView key={email} user={displayUser} profile={profile} setView={setView}
+      case "profile": return <ProfileView key={email} user={displayUser} profile={profile} apiEnabled={apiEnabled} setView={setView}
         onSave={() => refreshRequests(value => value + 1)} />;
-      case "my-team": return <MyTeamView setView={setView} onWithdraw={request => {
+      case "my-team": return <MyTeamView setView={setView} onWithdraw={async request => {
+        if (apiEnabled && request.apiId) {
+          try {
+            await withdrawAthleteJoinRequestApi(request.apiId);
+            setApiRefresh(value => value + 1);
+            refreshRequests(value => value + 1);
+            return true;
+          } catch {
+            return false;
+          }
+        }
         const withdrawn = withdrawRosterRequest(request.teamId, request.requestId, email);
         refreshRequests(value => value + 1);
         return withdrawn;
       }} />;
-      case "find-team": return <FindTeamView teams={teams} user={user} setView={setView}
-        onRequest={() => { refreshRequests(value => value + 1); setView("join-requests"); }} />;
+      case "find-team": return <FindTeamView teams={teams} user={user} apiEnabled={apiEnabled} setView={setView}
+        onRequest={() => { setApiRefresh(value => value + 1); refreshRequests(value => value + 1); setView("join-requests"); }} />;
       case "join-requests": return <JoinRequestsView />;
       case "event-calendar": return membership && <EventCalendar key={tournamentId ?? day ?? "all"} initialDate={day} initialTournament={tournamentId} audience="athlete" athlete={membership} />;
       case "belt-progress": return membership && <AthleteBeltPromotion membership={membership} />;

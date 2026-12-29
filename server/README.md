@@ -1,6 +1,6 @@
 # TaekFlow API foundation
 
-This folder contains the Phase 1–4 Express API foundation. It provides a health endpoint, Prisma configuration, account and role persistence, Argon2id password hashing, PostgreSQL-backed Express Sessions, coach applications, teams, team memberships, and official verification decisions.
+This folder contains the Phase 1–5 Express API foundation. It provides a health endpoint, Prisma configuration, account and role persistence, Argon2id password hashing, PostgreSQL-backed Express Sessions, coach applications, teams, team memberships, athlete profiles, athlete team requests, and Head Coach roster decisions.
 
 ## Run locally
 
@@ -34,3 +34,16 @@ When `DATABASE_URL` is empty, the API reports `database: "not_configured"` so th
 - `PATCH /api/coach-applications/:id/decision` (Official/System Administrator review)
 
 Official approval creates a proposed team or assigns the applicant to an existing team in one transaction. The service rejects duplicate team assignments and conflicting Head Coach memberships while allowing multiple Assistant Coaches.
+
+## Phase 5 athlete membership and roster endpoints
+
+- `GET /api/athletes/me` (Athlete workspace profile, requests, and active memberships)
+- `PATCH /api/athletes/me` (Athlete profile details)
+- `GET /api/athletes/me/team-requests` (Athlete request history)
+- `POST /api/teams/:id/join-requests` (Athlete submits a request to a specific team)
+- `PATCH /api/athlete-team-requests/:id/withdraw` (Athlete withdraws a pending request)
+- `GET /api/teams/:id/join-requests` (assigned Head Coach reviews that team's requests)
+- `PATCH /api/athlete-team-requests/:id/decision` (Head Coach approves or rejects a request)
+- `GET /api/teams/:id/roster` (assigned Head/Assistant Coach or team athlete reads the active roster)
+
+Approval is transactional: it creates or reactivates one athlete membership, marks the request approved, and rejects other pending team requests for that athlete. Composite uniqueness constraints prevent duplicate memberships and duplicate requests. Assistant Coaches can view the roster but cannot approve or reject join requests.

@@ -75,7 +75,10 @@ function serializeApplication(application: Prisma.CoachApplicationGetPayload<{ i
 }
 
 type TeamWithMemberships = Prisma.TeamGetPayload<{
-  include: { memberships: { include: { account: { select: { fullName: true, email: true } } } } }
+  include: {
+    memberships: { include: { account: { select: { fullName: true, email: true } } } }
+    athleteMemberships: { select: { id: true, status: true } }
+  }
 }>
 
 export function serializeTeam(team: TeamWithMemberships) {
@@ -91,7 +94,7 @@ export function serializeTeam(team: TeamWithMemberships) {
     headCoach: head ? { name: head.account.fullName, email: head.account.email } : { name: "Unassigned", email: "" },
     assistants: active.filter(member => member.designation === "ASSISTANT_COACH")
       .map(member => ({ name: member.account.fullName, email: member.account.email })),
-    athletes: 0,
+    athletes: team.athleteMemberships?.filter(member => member.status === "ACTIVE").length ?? 0,
     tournaments: 0,
     wins: 0,
     losses: 0,
@@ -103,6 +106,7 @@ export function serializeTeam(team: TeamWithMemberships) {
 
 const teamInclude = {
   memberships: { where: { status: "ACTIVE" as const }, include: { account: { select: { fullName: true, email: true } } } },
+  athleteMemberships: { where: { status: "ACTIVE" as const }, select: { id: true, status: true } },
 } satisfies Prisma.TeamInclude
 
 export async function listTeams(prisma: Database) {
