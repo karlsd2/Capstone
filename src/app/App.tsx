@@ -83,8 +83,9 @@ export default function App() {
     let mounted = true
     listTeamsApi().then(nextTeams => {
       if (!mounted || !nextTeams.length) return
-      setSavedTeams(nextTeams)
-      try { localStorage.setItem("tkd-region-v-teams", JSON.stringify(nextTeams)) } catch { /* Keep the API result in memory. */ }
+      const apiTeams = nextTeams.map(team => ({ ...team, apiBacked: true }))
+      setSavedTeams(apiTeams)
+      try { localStorage.setItem("tkd-region-v-teams", JSON.stringify(apiTeams)) } catch { /* Keep the API result in memory. */ }
     }).catch(() => { /* Continue with the existing mock teams while the API is unavailable. */ })
     return () => { mounted = false }
   }, [])
@@ -126,7 +127,7 @@ export default function App() {
         phone: team.phone,
       })
       request.then(apiTeam => {
-        setSavedTeams(current => current.map(item => item.id === team.id || item.name === team.name ? apiTeam : item))
+        setSavedTeams(current => current.map(item => item.id === team.id || item.name === team.name ? { ...apiTeam, apiBacked: true } : item))
       }).catch(() => { /* Keep the optimistic preview team when the API is unavailable. */ })
     }
   }
@@ -183,8 +184,8 @@ export default function App() {
     setApplications(current => current.map(item => item.id === result.application.id ? result.application : item))
     if (result.team) {
       setSavedTeams(current => current.some(item => item.id === result.team!.id)
-        ? current.map(item => item.id === result.team!.id ? result.team! : item)
-        : [result.team!, ...current])
+        ? current.map(item => item.id === result.team!.id ? { ...result.team!, apiBacked: true } : item)
+        : [{ ...result.team!, apiBacked: true }, ...current])
     }
     return result
   }

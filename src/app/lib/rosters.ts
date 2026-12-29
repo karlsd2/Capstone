@@ -21,6 +21,8 @@ export interface RosterJoinRequest {
   category: string; athleteId: string; requestDate: string;
   status: "Pending" | "Accepted" | "Rejected" | "Withdrawn";
   athleteEmail?: string;
+  /** Persistent API request id. Browser-preview requests leave this unset. */
+  apiId?: string;
 }
 
 export { athleteDemoAccount }
@@ -78,7 +80,7 @@ export function publishedTeamStats(team: Team, events: PublishedResults[]) {
 
 export function publishedTeamRecords(teams: Team[]) {
   const events = Object.values(readPublishedResults())
-  return teams.map(team => ({ ...team, athletes: rosterForTeam(team, []).length, ...publishedTeamStats(team, events) }))
+  return teams.map(team => ({ ...team, athletes: team.apiBacked ? team.athletes : rosterForTeam(team, []).length, ...publishedTeamStats(team, events) }))
 }
 
 export function teamRecords(teams: Team[], books = Object.values(readScheduleData<ResultBook>(resultsKey))) {

@@ -29,6 +29,7 @@ import { CoachAvatar } from "./CoachAvatar";
 import { EventCalendar, EventCalendarPreview } from "./EventCalendar";
 import type { AuthUser, UserRole } from "./LoginPage";
 import { readAthleteProfile, reviewAthleteBeltClaim } from "../lib/athleteProfiles";
+import { decideAthleteJoinRequestApi, listTeamJoinRequestsApi, toRosterJoinRequest, type ApiAthleteJoinRequest } from "../lib/apiAthlete";
 import { readCoachProfile, removeCoachProfileAvatar, saveCoachProfileAvatar } from "../lib/coachProfiles";
 import { BeltBadge } from "./BeltBadge";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
@@ -633,15 +634,15 @@ function AthletesView({ coach, onReviewRequests }: { coach: string; onReviewRequ
 
 // ─── JOIN REQUESTS VIEW ───────────────────────────────────────────────────────
 
-function JoinRequestsView({ requests, onSave }: { requests: RosterJoinRequest[]; onSave?: (id: number, status: "Accepted" | "Rejected") => void }) {
+function JoinRequestsView({ requests, onSave }: { requests: RosterJoinRequest[]; onSave?: (id: number, status: "Accepted" | "Rejected") => void | Promise<void> }) {
   const [modal, setModal] = useState<{ type: "accept" | "reject"; id: number } | null>(null);
   const [filterStatus, setFilterStatus] = useState("Pending");
   const [saveError, setSaveError] = useState(false);
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (!modal || !onSave) return;
     try {
-      onSave(modal.id, modal.type === "accept" ? "Accepted" : "Rejected");
+      await onSave(modal.id, modal.type === "accept" ? "Accepted" : "Rejected");
       setSaveError(false);
     } catch {
       setSaveError(true);
@@ -1096,15 +1097,51 @@ export function CoachDashboard({ teams, onSaveTeam, user, onLogout, onRoleSwitch
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const [, refreshRequests] = useState(0);
+  const [apiRequestRefresh, setApiRequestRefresh] = useState(0);
+  const [remoteJoinRequests, setRemoteJoinRequests] = useState<ApiAthleteJoinRequest[]>([]);
+  const apiHeadCoach = Boolean(user.apiRoles?.includes("HEAD_COACH"));
   useEffect(() => {
     const refresh = () => refreshRequests(value => value + 1);
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
   }, []);
-  const requests = designation ? requestsForTeam(activeTeam.id).map(request =>
+  useEffect(() => {
+    if (!apiHeadCoach || designation !== "Head Coach" || !activeTeam?.id) {
+      setRemoteJoinRequests([]);
+      return;
+    }
+    let mounted = true;
+    listTeamJoinRequestsApi(activeTeam.id).then(next => {
+      if (!mounted) return;
+      setRemoteJoinRequests(next);
+      // Keep the existing roster presentation in sync with approved API memberships.
+      const accepted = next.filter(request => request.status === "Approved").map((request, index) => toRosterJoinRequest(request, index));
+      if (accepted.length) {
+        const current = requestsForTeam(activeTeam.id);
+        const merged = [...current];
+        for (const request of accepted) {
+          const existing = merged.findIndex(item => item.athleteEmail?.toLowerCase() === request.athleteEmail?.toLowerCase());
+          if (existing >= 0) merged[existing] = { ...merged[existing], ...request, status: "Accepted" };
+          else merged.push({ ...request, status: "Accepted" });
+        }
+        saveRosterRequests(activeTeam.id, merged);
+      }
+    }).catch(() => {
+      if (mounted) setRemoteJoinRequests([]);
+    });
+    return () => { mounted = false; };
+  }, [apiHeadCoach, designation, activeTeam?.id, apiRequestRefresh]);
+  const localRequests = designation ? requestsForTeam(activeTeam.id).map(request =>
     request.athleteEmail && !readAthletePreferences(request.athleteEmail).discoverable
       ? { ...request, age: null, category: "", gender: "" } : request
   ) : [];
+  const apiRequests = remoteJoinRequests.map((request, index) => toRosterJoinRequest(request, index));
+  const requestMap = new Map<string, RosterJoinRequest>();
+  for (const request of [...apiRequests, ...localRequests]) {
+    const key = request.apiId ? `api:${request.apiId}` : `${request.athleteEmail ?? request.athleteId}`;
+    if (!requestMap.has(key)) requestMap.set(key, request);
+  }
+  const requests = [...requestMap.values()];
   const pendingCount = requests.filter((r) => r.status === "Pending").length;
   const preferences = readCoachSettings(email);
   const notifications = coachNotifications(application, assignedTeam, tournaments).filter(item => {
@@ -1147,7 +1184,14 @@ export function CoachDashboard({ teams, onSaveTeam, user, onLogout, onRoleSwitch
         coachName={user.name || user.email} avatarUrl={avatarUrl} />
         : <p>No team is assigned to your account.</p>;
       case "athletes": return designation ? <AthletesView coach={user.name || user.email} onReviewRequests={() => setView("join-requests")} /> : <p>No team roster is assigned to your account.</p>;
-      case "join-requests": return designation ? <JoinRequestsView key={activeTeam.id} requests={requests} onSave={isHeadCoach ? (id, status) => {
+      case "join-requests": return designation ? <JoinRequestsView key={activeTeam.id} requests={requests} onSave={isHeadCoach ? async (id, status) => {
+        const apiRequest = requests.find(request => request.id === id)?.apiId;
+        if (apiHeadCoach && apiRequest) {
+          await decideAthleteJoinRequestApi(apiRequest, status === "Accepted" ? "APPROVED" : "REJECTED");
+          setApiRequestRefresh(value => value + 1);
+          refreshRequests(value => value + 1);
+          return;
+        }
         const latest = requestsForTeam(activeTeam.id);
         if (!latest.some(request => request.id === id && request.status === "Pending")) {
           refreshRequests(value => value + 1);

@@ -94,6 +94,28 @@ for (const team of demoTeams) {
   }
 }
 
+// The demo athlete starts with a verified profile and an approved team
+// membership so the My Team, roster, and competition views are immediately
+// useful after signing in. New athletes still use the join-request workflow.
+const demoAthlete = await prisma.userAccount.findUniqueOrThrow({ where: { email: "p.santos@tkdv.ph" } })
+const demoAthleteTeam = await prisma.team.findUniqueOrThrow({ where: { normalizedName: "naga tkd academy" } })
+const demoHeadCoach = await prisma.userAccount.findUniqueOrThrow({ where: { email: "m.gonzales@tkdv.ph" } })
+await prisma.athleteProfile.upsert({
+  where: { accountId: demoAthlete.id },
+  update: { birthdate: "2004-05-12", gender: "Male", phone: "+63 917 000 1122", address: "Naga City, Camarines Sur", weightKg: "67", division: "Kyorugi – Senior Male · -68kg" },
+  create: { accountId: demoAthlete.id, birthdate: "2004-05-12", gender: "Male", phone: "+63 917 000 1122", address: "Naga City, Camarines Sur", weightKg: "67", division: "Kyorugi – Senior Male · -68kg" },
+})
+const demoRequest = await prisma.athleteTeamRequest.upsert({
+  where: { athleteAccountId_teamId: { athleteAccountId: demoAthlete.id, teamId: demoAthleteTeam.id } },
+  update: { status: "APPROVED", reviewerRemarks: "Demo membership approved.", reviewedBy: demoHeadCoach.id, reviewedAt: new Date() },
+  create: { athleteAccountId: demoAthlete.id, teamId: demoAthleteTeam.id, status: "APPROVED", message: "Demo athlete team request", reviewedBy: demoHeadCoach.id, reviewedAt: new Date() },
+})
+await prisma.athleteTeamMembership.upsert({
+  where: { athleteAccountId_teamId: { athleteAccountId: demoAthlete.id, teamId: demoAthleteTeam.id } },
+  update: { status: "ACTIVE" },
+  create: { athleteAccountId: demoAthlete.id, teamId: demoAthleteTeam.id, status: "ACTIVE" },
+})
+
 for (const application of demoApplications) {
   const account = await prisma.userAccount.findUnique({ where: { email: application.email } })
   const team = application.teamType === "EXISTING"

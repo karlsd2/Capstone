@@ -149,5 +149,8 @@ coachRouter.patch("/coach-applications/:id/decision", requireRole("OFFICIAL", "S
 })
 
 function teamIncludeForRoute() {
-  return { memberships: { where: { status: "ACTIVE" as const }, include: { account: { select: { fullName: true, email: true } } } } }
+  return {
+    memberships: { where: { status: "ACTIVE" as const }, include: { account: { select: { fullName: true, email: true } } } },
+    athleteMemberships: { where: { status: "ACTIVE" as const }, select: { id: true, status: true } },
+  }
 }

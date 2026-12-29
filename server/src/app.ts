@@ -8,6 +8,7 @@ import { notFoundHandler } from "./http/notFound.js"
 import { getPrismaClient } from "./lib/prisma.js"
 import { authRouter } from "./routes/auth.js"
 import { coachRouter } from "./routes/coach.js"
+import { athleteRouter } from "./routes/athlete.js"
 import { createHealthRouter } from "./routes/health.js"
 
 interface AppDependencies {
@@ -31,6 +32,7 @@ export function createApp({ clientUrl = env.clientUrl, getDatabase = getPrismaCl
   app.use("/api/health", createHealthRouter({ getDatabase }))
   app.use("/api/auth", authRouter)
   app.use("/api", coachRouter)
+  app.use("/api", athleteRouter)
 
   app.use(notFoundHandler)
   app.use(errorHandler)
