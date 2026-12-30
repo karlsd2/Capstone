@@ -8,7 +8,7 @@ import { beltRankOptions } from "../lib/beltRanks"
 
 const statuses = ["Upcoming", "Registration Open", "Registration Closed", "Ongoing", "Completed", "Cancelled"] as const
 
-interface Division {
+export interface Division {
   id: string
   event: "Kyorugi" | "Poomsae"
   age: string

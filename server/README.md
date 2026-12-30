@@ -56,3 +56,11 @@ Approval is transactional: it creates or reactivates one athlete membership, mar
 - `GET /api/athletes/me/registrations` (Athlete reads their submitted entries)
 
 Phase 6 stores a tournament and division snapshot with every registration, validates active team membership, division age/gender, duplicate entries, and registration-open state, and records removal history. The tournament catalog remains the existing frontend catalog for now; moving tournament/division management into PostgreSQL is planned for a later phase.
+
+## Phase 7 tournament catalog endpoints
+
+- `GET /api/tournaments` and `GET /api/tournaments/:id` (public tournament catalog)
+- `POST /api/tournaments` (Official/System Administrator creates a tournament and its divisions)
+- `PATCH /api/tournaments/:id` (Official/System Administrator edits status, dates, registration window, and divisions)
+
+Authenticated pages use the API catalog when available. The existing browser catalog remains a fallback for offline/demo mode. Tournament registration now checks the persisted tournament status, so closed, cancelled, completed, and upcoming tournaments cannot accept new entries.

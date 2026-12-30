@@ -94,6 +94,70 @@ for (const team of demoTeams) {
   }
 }
 
+const demoOfficial = await prisma.userAccount.findUnique({ where: { email: "elena.navarro@tkdv.ph" } })
+const demoTournaments = [
+  {
+    id: "pili-2026", name: "CamSur Year-End Taekwondo Cup", date: "2026-12-27", endDate: "2026-12-27",
+    venue: "CamSur Sports Complex, Pili", status: "REGISTRATION_CLOSED" as const,
+    registrationOpens: "2026-12-01T09:00", registrationDeadline: "2026-12-19T23:59",
+  },
+  {
+    id: "naga-2027", name: "Naga City New Year Invitational", date: "2027-01-24", endDate: "2027-01-24",
+    venue: "Naga City Coliseum", status: "REGISTRATION_OPEN" as const,
+    registrationOpens: "2026-12-01T09:00", registrationDeadline: "2027-01-17T23:59",
+  },
+  {
+    id: "daet-2027", name: "Camarines Norte Junior and Cadet Cup", date: "2027-02-20", endDate: "2027-02-20",
+    venue: "Provincial Capitol Gymnasium, Daet", status: "UPCOMING" as const,
+  },
+  {
+    id: "legazpi-2026", name: "Bicol Interclub Championships", date: "2026-11-22", endDate: "2026-11-22",
+    venue: "Legazpi City Convention Center", status: "COMPLETED" as const,
+  },
+  {
+    id: "sorsogon-2026", name: "Sorsogon Taekwondo Open", date: "2026-10-18", endDate: "2026-10-18",
+    venue: "Provincial Gymnasium, Sorsogon City", status: "COMPLETED" as const,
+  },
+]
+const standardDivisions = [
+  { id: "lightweight", event: "Kyorugi", age: "Senior (18-30)", gender: "Male", belt: "Red Belt", weight: "Above 63 kg to 68 kg" },
+  { id: "junior", event: "Kyorugi", age: "Junior (15-17)", gender: "Female", belt: "Red Belt", weight: "Above 42 kg to 44 kg" },
+  { id: "cadet", event: "Kyorugi", age: "Cadet (12-14)", gender: "Male", belt: "Blue Belt", weight: "Above 41 kg to 45 kg" },
+  { id: "featherweight", event: "Kyorugi", age: "Senior (18-30)", gender: "Female", belt: "1st Dan Black Belt", weight: "Above 53 kg to 57 kg" },
+  { id: "forms", event: "Poomsae", age: "Senior (18-30)", gender: "Female", belt: "1st Dan Black Belt", weight: "" },
+] as const
+for (const tournament of demoTournaments) {
+  const savedTournament = await prisma.tournament.upsert({
+    where: { id: tournament.id },
+    update: {},
+    create: {
+      ...tournament,
+      organizer: demoOfficial?.fullName ?? "Elena Navarro",
+      organizerAccountId: demoOfficial?.id,
+      startsAt: "09:00",
+      endsAt: "17:00",
+      assignedOfficials: demoOfficial?.fullName ?? "Elena Navarro",
+      assignedResources: "Two competition areas, electronic scoring and medical station",
+      normalizedName: tournament.name.toLowerCase(),
+      divisions: { create: standardDivisions
+        .filter(division => tournament.id === "daet-2027" ? ["junior", "cadet"].includes(division.id) : true)
+        .map(division => ({ ...division, id: `${tournament.id}-${division.id}` })) },
+    },
+  })
+  const divisions = standardDivisions.filter(division => tournament.id === "daet-2027" ? ["junior", "cadet"].includes(division.id) : true)
+  for (const division of divisions) {
+    await prisma.tournamentDivision.upsert({
+      where: { id: `${savedTournament.id}-${division.id}` },
+      update: {},
+      create: { ...division, id: `${savedTournament.id}-${division.id}`, tournamentId: savedTournament.id },
+    })
+  }
+  await prisma.tournamentRegistration.updateMany({
+    where: { tournamentId: tournament.id, tournamentDbId: null },
+    data: { tournamentDbId: savedTournament.id },
+  })
+}
+
 // The demo athlete starts with a verified profile and an approved team
 // membership so the My Team, roster, and competition views are immediately
 // useful after signing in. New athletes still use the join-request workflow.
