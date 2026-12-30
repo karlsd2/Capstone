@@ -6,6 +6,10 @@ import { registrationIsOpen, tournamentsStorageKey } from "./tournamentTiming"
 
 export interface Registration {
   id: number
+  apiId?: string
+  tournamentId?: string
+  athleteAccountId?: string
+  teamId?: number
   athleteName: string
   athleteId?: string
   coach: string

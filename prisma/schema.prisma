@@ -50,21 +50,30 @@ enum AthleteTeamRequestStatus {
   WITHDRAWN
 }
 
+enum TournamentRegistrationStatus {
+  APPROVED
+  REMOVED
+}
+
 model UserAccount {
-  id                          String                  @id @default(cuid())
-  email                       String                  @unique @db.VarChar(254)
-  fullName                    String                  @db.VarChar(100)
-  passwordHash                String
-  status                      AccountStatus           @default(ACTIVE)
-  createdAt                   DateTime                @default(now())
-  updatedAt                   DateTime                @updatedAt
-  roles                       RoleAssignment[]
-  coachApplications           CoachApplication[]      @relation("CoachApplicantAccount")
-  teamMemberships             TeamMembership[]
-  athleteProfile              AthleteProfile?
-  athleteJoinRequests         AthleteTeamRequest[]    @relation("AthleteJoinRequester")
-  reviewedAthleteJoinRequests AthleteTeamRequest[]    @relation("AthleteJoinReviewer")
-  athleteMemberships          AthleteTeamMembership[]
+  id                               String                       @id @default(cuid())
+  email                            String                       @unique @db.VarChar(254)
+  fullName                         String                       @db.VarChar(100)
+  passwordHash                     String
+  status                           AccountStatus                @default(ACTIVE)
+  createdAt                        DateTime                     @default(now())
+  updatedAt                        DateTime                     @updatedAt
+  roles                            RoleAssignment[]
+  coachApplications                CoachApplication[]           @relation("CoachApplicantAccount")
+  teamMemberships                  TeamMembership[]
+  athleteProfile                   AthleteProfile?
+  athleteJoinRequests              AthleteTeamRequest[]         @relation("AthleteJoinRequester")
+  reviewedAthleteJoinRequests      AthleteTeamRequest[]         @relation("AthleteJoinReviewer")
+  athleteMemberships               AthleteTeamMembership[]
+  tournamentRegistrationsAsAthlete TournamentRegistration[]     @relation("TournamentRegistrationAthlete")
+  tournamentRegistrationsAsCoach   TournamentRegistration[]     @relation("TournamentRegistrationCoach")
+  registrationReviews              TournamentRegistration[]     @relation("RegistrationReviewer")
+  tournamentRegistrationReviews    RegistrationRemovalHistory[] @relation("RegistrationRemovalOfficial")
 
   @@index([status])
   @@map("user_accounts")
@@ -94,19 +103,20 @@ model Session {
 }
 
 model Team {
-  id                 Int                     @id @default(autoincrement())
-  name               String                  @db.VarChar(100)
-  normalizedName     String                  @unique @db.VarChar(100)
-  location           String                  @db.VarChar(160)
-  description        String?
-  contactEmail       String?                 @db.VarChar(254)
-  phone              String?                 @db.VarChar(32)
-  createdAt          DateTime                @default(now())
-  updatedAt          DateTime                @updatedAt
-  memberships        TeamMembership[]
-  applications       CoachApplication[]
-  athleteRequests    AthleteTeamRequest[]
-  athleteMemberships AthleteTeamMembership[]
+  id                      Int                      @id @default(autoincrement())
+  name                    String                   @db.VarChar(100)
+  normalizedName          String                   @unique @db.VarChar(100)
+  location                String                   @db.VarChar(160)
+  description             String?
+  contactEmail            String?                  @db.VarChar(254)
+  phone                   String?                  @db.VarChar(32)
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  memberships             TeamMembership[]
+  applications            CoachApplication[]
+  athleteRequests         AthleteTeamRequest[]
+  athleteMemberships      AthleteTeamMembership[]
+  tournamentRegistrations TournamentRegistration[]
 
   @@index([name])
   @@map("teams")
@@ -233,4 +243,58 @@ model CoachApplicationHistory {
 
   @@index([applicationId, createdAt])
   @@map("coach_application_history")
+}
+
+// Tournament records remain in the frontend catalog during Phase 6. These
+// snapshot fields let registrations stay durable and auditable until the
+// tournament catalog is moved to the API in a later phase.
+model TournamentRegistration {
+  id               String                       @id @default(cuid())
+  tournamentId     String                       @db.VarChar(120)
+  tournamentName   String                       @db.VarChar(160)
+  athleteAccountId String
+  athleteName      String                       @db.VarChar(100)
+  athleteId        String?                      @db.VarChar(120)
+  teamId           Int
+  teamName         String                       @db.VarChar(100)
+  coachAccountId   String
+  coachName        String                       @db.VarChar(100)
+  division         String                       @db.VarChar(180)
+  divisionGender   String?                      @db.VarChar(20)
+  divisionAge      String?                      @db.VarChar(80)
+  belt             String                       @db.VarChar(60)
+  weight           String                       @db.VarChar(60)
+  age              Int
+  status           TournamentRegistrationStatus @default(APPROVED)
+  submittedAt      DateTime                     @default(now())
+  updatedAt        DateTime                     @updatedAt
+  reviewedBy       String?
+  reviewedByName   String?                      @db.VarChar(100)
+  reviewedAt       DateTime?
+  remarks          String?
+  athlete          UserAccount                  @relation("TournamentRegistrationAthlete", fields: [athleteAccountId], references: [id], onDelete: Cascade)
+  team             Team                         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  coach            UserAccount                  @relation("TournamentRegistrationCoach", fields: [coachAccountId], references: [id], onDelete: Cascade)
+  reviewer         UserAccount?                 @relation("RegistrationReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  removalHistory   RegistrationRemovalHistory[]
+
+  @@unique([tournamentId, teamId, athleteAccountId, division, weight])
+  @@index([tournamentId, status])
+  @@index([teamId, status])
+  @@index([athleteAccountId, status])
+  @@map("tournament_registrations")
+}
+
+model RegistrationRemovalHistory {
+  id                String                 @id @default(cuid())
+  registrationId    String
+  officialAccountId String
+  officialName      String                 @db.VarChar(100)
+  reason            String                 @db.VarChar(2000)
+  createdAt         DateTime               @default(now())
+  registration      TournamentRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  official          UserAccount            @relation("RegistrationRemovalOfficial", fields: [officialAccountId], references: [id], onDelete: Cascade)
+
+  @@index([registrationId, createdAt])
+  @@map("registration_removal_history")
 }
