@@ -1,4 +1,4 @@
-# TaekFlow API foundation
+# TaekFlow API foundation (Phases 1–8)
 
 This folder contains the Phase 1–5 Express API foundation. It provides a health endpoint, Prisma configuration, account and role persistence, Argon2id password hashing, PostgreSQL-backed Express Sessions, coach applications, teams, team memberships, athlete profiles, athlete team requests, and Head Coach roster decisions.
 
@@ -64,3 +64,17 @@ Phase 6 stores a tournament and division snapshot with every registration, valid
 - `PATCH /api/tournaments/:id` (Official/System Administrator edits status, dates, registration window, and divisions)
 
 Authenticated pages use the API catalog when available. The existing browser catalog remains a fallback for offline/demo mode. Tournament registration now checks the persisted tournament status, so closed, cancelled, completed, and upcoming tournaments cannot accept new entries.
+
+## Phase 8 competition operations endpoints
+
+- `GET /api/competition-artifacts` (Official/System Administrator reads persisted draw, schedule, and result snapshots)
+- `PUT /api/competition-artifacts/:tournamentId/DRAW` (save division seed/form settings)
+- `PUT /api/competition-artifacts/:tournamentId/SCHEDULE_DRAFT` (save a generated or edited schedule draft)
+- `PUT /api/competition-artifacts/:tournamentId/SCHEDULE_PUBLICATION` (publish a schedule for guests)
+- `PUT /api/competition-artifacts/:tournamentId/RESULT_BOOK` (save recorded Kyorugi/Poomsae outcomes)
+- `PUT /api/competition-artifacts/:tournamentId/RESULT_PUBLICATION` (publish results and placements for guests)
+- `DELETE /api/competition-artifacts/:tournamentId/:kind` (remove an unpublished draft/result snapshot)
+- `GET /api/public/competition-artifacts` (public published schedules and results only)
+- `GET /api/competition-artifacts/:tournamentId` (published artifacts for one tournament)
+
+The API stores the existing frontend domain objects as JSON snapshots. This keeps the current bracket generation, schedule validation, scoring, rankings, and medal calculations shared by the UI while making official saves durable. Drafts and draw settings are never exposed by the public endpoint. The frontend hydrates local storage from the API when authenticated and falls back to the browser preview when the API is unavailable.

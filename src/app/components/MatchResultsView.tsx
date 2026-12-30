@@ -12,7 +12,7 @@ const input = "mt-1 block w-full rounded-lg border border-gray-200 bg-white px-3
 const primary = "rounded-lg role-primary-bg role-primary-bg-hover px-4 py-2 text-sm font-semibold text-white";
 const secondary = "rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-gray-50 disabled:opacity-50";
 
-export function MatchResultsView({ tournaments, registrations, books, official, onSave, drawSettings, tournamentId: id, initialEvent, onSchedule, draft: existingDraft }: {
+export function MatchResultsView({ tournaments, registrations, books, official, onSave, drawSettings, tournamentId: id, initialEvent, onSchedule, draft: existingDraft, onPublished }: {
   draft?: ScheduleDraft;
   tournaments: Tournament[];
   registrations: Registration[];
@@ -23,6 +23,7 @@ export function MatchResultsView({ tournaments, registrations, books, official, 
   initialEvent?: "Kyorugi" | "Poomsae";
   official: string;
   onSave: (id: string, book: ResultBook, prior?: ResultBook) => void;
+  onPublished?: (tournamentId: string, publication: ReturnType<typeof resultPublication>) => void;
 }) {
   const tournament = tournaments.find((item) => item.id === id);
   const saved = books[id];
@@ -37,7 +38,7 @@ export function MatchResultsView({ tournaments, registrations, books, official, 
   return book ? (
     <TournamentResults key={id} tournamentId={id} book={book} official={official}
       canPublish={() => JSON.stringify(readScheduleData<ResultBook>(resultsKey)[id]) === JSON.stringify(saved)}
-      initialEvent={initialEvent} onSave={(next) => onSave(id, next, saved)} />
+      initialEvent={initialEvent} onSave={(next) => onSave(id, next, saved)} onPublished={onPublished} />
   ) : (
     <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white p-5">
       <p className="text-sm text-zinc-600">Generate a current match schedule for this tournament before recording results.</p>
@@ -46,13 +47,14 @@ export function MatchResultsView({ tournaments, registrations, books, official, 
   );
 }
 
-function TournamentResults({ book, official, onSave, initialEvent, tournamentId, canPublish }: {
+function TournamentResults({ book, official, onSave, initialEvent, tournamentId, canPublish, onPublished }: {
   book: ResultBook;
   tournamentId: string;
   initialEvent?: "Kyorugi" | "Poomsae";
   official: string;
   onSave: (book: ResultBook) => void;
   canPublish: () => boolean;
+  onPublished?: (tournamentId: string, publication: ReturnType<typeof resultPublication>) => void;
 }) {
   const [event, setEvent] = useState(initialEvent ?? (book.activities.some((row) => row.event === "Kyorugi") ? "Kyorugi" : "Poomsae"));
   const [editing, setEditing] = useState<ScheduledActivity | null>(null);
@@ -94,6 +96,7 @@ function TournamentResults({ book, official, onSave, initialEvent, tournamentId,
           }
           try {
             publishResults(tournamentId, snapshot);
+            onPublished?.(tournamentId, snapshot);
             setPublicationError("");
             setNotice("Recorded results published for all events.");
           } catch {

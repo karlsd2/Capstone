@@ -64,6 +64,14 @@ enum TournamentStatus {
   CANCELLED
 }
 
+enum CompetitionArtifactKind {
+  DRAW
+  SCHEDULE_DRAFT
+  SCHEDULE_PUBLICATION
+  RESULT_BOOK
+  RESULT_PUBLICATION
+}
+
 model UserAccount {
   id                               String                       @id @default(cuid())
   email                            String                       @unique @db.VarChar(254)
@@ -84,6 +92,7 @@ model UserAccount {
   registrationReviews              TournamentRegistration[]     @relation("RegistrationReviewer")
   tournamentRegistrationReviews    RegistrationRemovalHistory[] @relation("RegistrationRemovalOfficial")
   organizedTournaments             Tournament[]                 @relation("TournamentOrganizer")
+  competitionArtifactsUpdated      CompetitionArtifact[]        @relation("CompetitionArtifactUpdater")
 
   @@index([status])
   @@map("user_accounts")
@@ -278,6 +287,7 @@ model Tournament {
   organizerAccount        UserAccount?             @relation("TournamentOrganizer", fields: [organizerAccountId], references: [id], onDelete: SetNull)
   divisions               TournamentDivision[]
   registrations           TournamentRegistration[]
+  competitionArtifacts    CompetitionArtifact[]
 
   @@index([status, date])
   @@map("tournaments")
@@ -298,6 +308,26 @@ model TournamentDivision {
   @@unique([tournamentId, event, age, gender, belt, weight])
   @@index([tournamentId])
   @@map("tournament_divisions")
+}
+
+// Competition pages use the existing frontend domain objects (draw settings,
+// schedules and result books). These snapshots make those objects durable
+// without duplicating the bracket and scoring rules in the API layer.
+model CompetitionArtifact {
+  id          String                  @id @default(cuid())
+  tournamentId String
+  kind        CompetitionArtifactKind
+  payload     Json
+  publishedAt DateTime?
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+  updatedBy   String?
+  tournament  Tournament              @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  updater     UserAccount?            @relation("CompetitionArtifactUpdater", fields: [updatedBy], references: [id], onDelete: SetNull)
+
+  @@unique([tournamentId, kind])
+  @@index([kind, publishedAt])
+  @@map("competition_artifacts")
 }
 
 // Tournament records remain in the frontend catalog during Phase 6. These
