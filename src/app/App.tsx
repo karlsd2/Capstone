@@ -18,6 +18,8 @@ import { participation, readTournamentRegistrations } from "./lib/registrations"
 import { publishedTeamRecords } from "./lib/rosters"
 import { athleteProfilePrefix } from "./lib/athleteProfiles"
 import { createTeamApi, decideCoachApplicationApi, listCoachApplicationsApi, listTeamsApi, updateTeamApi, type CoachDecisionStatus } from "./lib/apiCoach"
+import { createTournamentApi, listTournamentsApi, updateTournamentApi } from "./lib/apiTournaments"
+import type { Tournament } from "./components/TournamentDialog"
 
 type ViewMode = UserRole | "login" | "guest" | "athlete-register" | "coach-apply" | "coach-status" | "workspaces"
 
@@ -65,6 +67,16 @@ export default function App() {
       // Keep tournament edits available for the current session.
     }
   }, [catalog])
+  useEffect(() => {
+    let mounted = true
+    listTournamentsApi().then(nextTournaments => {
+      if (!mounted || !nextTournaments.length) return
+      setTournaments(nextTournaments)
+      savedCatalog.current = nextTournaments
+      try { localStorage.setItem(tournamentsStorageKey, JSON.stringify(nextTournaments)) } catch { /* Keep the API catalog in memory. */ }
+    }).catch(() => { /* Continue with the browser catalog when the API is unavailable. */ })
+    return () => { mounted = false }
+  }, [])
 
   const [applications, setApplications] = useState(readCoachApplications)
   const [authUser, setAuthUser] = useState<AuthUser | null>(null)
@@ -164,6 +176,19 @@ export default function App() {
     setAuthUser(nextUser)
   }
 
+  async function persistTournament(item: Tournament, isNew: boolean) {
+    try {
+      const saved = isNew ? await createTournamentApi(item) : await updateTournamentApi(item.id, item)
+      setTournaments(current => isNew ? [saved, ...current] : current.map(existing => existing.id === saved.id ? saved : existing))
+      return saved
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : ""
+      if (!/failed to fetch|network|aborted|authentication required|workspace is not authorized|database is not configured/i.test(message)) throw failure
+      setTournaments(current => isNew ? [item, ...current] : current.map(existing => existing.id === item.id ? item : existing))
+      return item
+    }
+  }
+
   async function handleLogout() {
     try { await logoutApi() } catch { /* A missing API session is already signed out. */ }
     setAuthUser(null)
@@ -226,6 +251,7 @@ export default function App() {
             onLogout={handleLogout}
             onRoleSwitch={handleRoleSwitch}
             onCoachDecision={handleCoachDecision}
+            onTournamentSave={persistTournament}
           />
         )}
         {viewMode === "admin" && user?.role === "admin" && (

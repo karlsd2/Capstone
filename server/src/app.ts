@@ -10,6 +10,7 @@ import { authRouter } from "./routes/auth.js"
 import { coachRouter } from "./routes/coach.js"
 import { athleteRouter } from "./routes/athlete.js"
 import { registrationRouter } from "./routes/registrations.js"
+import { tournamentRouter } from "./routes/tournaments.js"
 import { createHealthRouter } from "./routes/health.js"
 
 interface AppDependencies {
@@ -35,6 +36,7 @@ export function createApp({ clientUrl = env.clientUrl, getDatabase = getPrismaCl
   app.use("/api", coachRouter)
   app.use("/api", athleteRouter)
   app.use("/api", registrationRouter)
+  app.use("/api", tournamentRouter)
 
   app.use(notFoundHandler)
   app.use(errorHandler)

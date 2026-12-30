@@ -281,26 +281,38 @@ function OverviewView({
   )
 }
 
-function TournamentsView({ user, tournaments, setTournaments, initialTournament, onCalendar, onDraw }: {
+function TournamentsView({ user, tournaments, setTournaments, initialTournament, onCalendar, onDraw, onTournamentSave }: {
   onDraw: (id: string) => void
   user: AuthUser
   initialTournament: string
   onCalendar: (id: string) => void
   tournaments: Tournament[]
   setTournaments: React.Dispatch<React.SetStateAction<Tournament[]>>
+  onTournamentSave?: (tournament: Tournament, isNew: boolean) => Promise<Tournament>
 }) {
   const [search, setSearch] = useState("")
 
   const [selected, setSelected] = useState<Tournament | "new" | null>(() => tournaments.find((item) => item.id === initialTournament) ?? null)
   const [notice, setNotice] = useState("")
+  const [saving, setSaving] = useState(false)
 
-  function applyTournament(item: Tournament) {
-    setTournaments(current => selected === "new"
-      ? [item, ...current]
-      : current.map(t => t.id === item.id ? item : t))
-    setNotice(selected === "new" ? "Tournament created." : "Tournament updated.")
-    setSelected(null)
-    setSearch("")
+  async function applyTournament(item: Tournament) {
+    const isNew = selected === "new"
+    setSaving(true)
+    setNotice("")
+    try {
+      const saved = onTournamentSave ? await onTournamentSave(item, isNew) : item
+      if (!onTournamentSave) {
+        setTournaments(current => isNew ? [saved, ...current] : current.map(t => t.id === saved.id ? saved : t))
+      }
+      setNotice(isNew ? "Tournament created." : "Tournament updated.")
+      setSelected(null)
+      setSearch("")
+    } catch (failure) {
+      setNotice(failure instanceof Error ? failure.message : "Could not save this tournament.")
+    } finally {
+      setSaving(false)
+    }
   }
 
   const filtered = tournaments.filter(
@@ -332,6 +344,7 @@ function TournamentsView({ user, tournaments, setTournaments, initialTournament,
         />
       )}
 
+      {saving && <p role="status" className="mb-4 text-sm text-blue-800">Saving tournament…</p>}
       <div className="bg-white rounded-xl border border-gray-200">
         <div className="p-4 border-b border-gray-100">
           <div className="relative">
@@ -1246,6 +1259,7 @@ interface OfficialDashboardProps {
   onLogout: () => void
   onRoleSwitch?: (role: UserRole) => void
   onCoachDecision?: (application: CoachApplication, decision: "Under Review" | "Requires Correction" | "Approved" | "Rejected", remarks: string) => Promise<{ application: CoachApplication; team?: Team; teamAction?: string }>
+  onTournamentSave?: (tournament: Tournament, isNew: boolean) => Promise<Tournament>
 }
 
 export function OfficialDashboard({
@@ -1257,6 +1271,7 @@ export function OfficialDashboard({
   onLogout,
   onRoleSwitch,
   onCoachDecision,
+  onTournamentSave,
 }: OfficialDashboardProps) {
   const [activeView, setActiveView] = useState<ViewId>("overview")
   const content = useRef<HTMLElement>(null)
@@ -1572,7 +1587,7 @@ export function OfficialDashboard({
       case "tournaments":
         return <TournamentsView user={user} tournaments={tournaments} setTournaments={setTournaments} initialTournament={initialTournament}
           onDraw={id => openCompetition("brackets", id)}
-          onCalendar={(id) => navigate("calendar", id)} />
+          onCalendar={(id) => navigate("calendar", id)} onTournamentSave={onTournamentSave} />
       case "registrations":
         return (
           <RegistrationsView

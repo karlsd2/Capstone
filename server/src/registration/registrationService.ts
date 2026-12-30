@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient, TournamentRegistrationStatus } from "@prisma/client"
+import { assertTournamentRegistrationOpen } from "../tournament/tournamentService.js"
 
 type Database = PrismaClient | Prisma.TransactionClient
 
@@ -81,7 +82,6 @@ function ageRange(value?: string) {
 }
 
 function assertRegistrationDetails(input: RegistrationInput, athleteProfile: { birthdate: string | null; gender: string | null } | null) {
-  if (!input.registrationOpen) throw new Error("Registration is closed for this tournament")
   if (!input.tournamentId.trim() || !input.tournamentName.trim()) throw new Error("Tournament information is required")
   if (!input.division.trim() || !input.belt.trim() || !input.weight.trim()) throw new Error("Division, belt, and weight are required")
   if (!Number.isInteger(input.age) || input.age < 1 || input.age > 100) throw new Error("Enter a valid competition age")
@@ -96,6 +96,7 @@ function assertRegistrationDetails(input: RegistrationInput, athleteProfile: { b
 
 export async function createTournamentRegistration(prisma: PrismaClient, coachAccountId: string, input: RegistrationInput) {
   return prisma.$transaction(async tx => {
+    const tournament = await assertTournamentRegistrationOpen(tx, input.tournamentId)
     const team = await tx.team.findUnique({ where: { id: input.teamId } })
     if (!team) throw new Error("Team not found")
     const coachMembership = await tx.teamMembership.findFirst({
@@ -124,7 +125,8 @@ export async function createTournamentRegistration(prisma: PrismaClient, coachAc
 
     const data = {
       tournamentId: input.tournamentId.trim(),
-      tournamentName: input.tournamentName.trim(),
+      tournamentDbId: tournament.id,
+      tournamentName: tournament.name,
       athleteAccountId: input.athleteAccountId,
       athleteName: athleteMembership.athlete.fullName,
       athleteId: input.athleteId?.trim() || null,

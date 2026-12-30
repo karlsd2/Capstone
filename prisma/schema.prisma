@@ -55,6 +55,15 @@ enum TournamentRegistrationStatus {
   REMOVED
 }
 
+enum TournamentStatus {
+  UPCOMING
+  REGISTRATION_OPEN
+  REGISTRATION_CLOSED
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
 model UserAccount {
   id                               String                       @id @default(cuid())
   email                            String                       @unique @db.VarChar(254)
@@ -74,6 +83,7 @@ model UserAccount {
   tournamentRegistrationsAsCoach   TournamentRegistration[]     @relation("TournamentRegistrationCoach")
   registrationReviews              TournamentRegistration[]     @relation("RegistrationReviewer")
   tournamentRegistrationReviews    RegistrationRemovalHistory[] @relation("RegistrationRemovalOfficial")
+  organizedTournaments             Tournament[]                 @relation("TournamentOrganizer")
 
   @@index([status])
   @@map("user_accounts")
@@ -245,12 +255,58 @@ model CoachApplicationHistory {
   @@map("coach_application_history")
 }
 
+model Tournament {
+  id                      String                   @id @db.VarChar(120)
+  name                    String                   @db.VarChar(160)
+  normalizedName          String                   @unique @db.VarChar(160)
+  date                    String                   @db.VarChar(20)
+  endDate                 String                   @db.VarChar(20)
+  venue                   String                   @db.VarChar(160)
+  organizer               String                   @db.VarChar(100)
+  organizerAccountId      String?
+  registrationName        String?                  @db.VarChar(160)
+  registrationOpens       String?                  @db.VarChar(30)
+  registrationDeadline    String?                  @db.VarChar(30)
+  registrationClosedEarly Boolean                  @default(false)
+  startsAt                String?                  @db.VarChar(10)
+  endsAt                  String?                  @db.VarChar(10)
+  assignedOfficials       String?
+  assignedResources       String?
+  status                  TournamentStatus         @default(UPCOMING)
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  organizerAccount        UserAccount?             @relation("TournamentOrganizer", fields: [organizerAccountId], references: [id], onDelete: SetNull)
+  divisions               TournamentDivision[]
+  registrations           TournamentRegistration[]
+
+  @@index([status, date])
+  @@map("tournaments")
+}
+
+model TournamentDivision {
+  id           String     @id @db.VarChar(120)
+  tournamentId String
+  event        String     @db.VarChar(20)
+  age          String     @db.VarChar(80)
+  gender       String     @db.VarChar(20)
+  belt         String     @db.VarChar(80)
+  weight       String     @db.VarChar(80)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@unique([tournamentId, event, age, gender, belt, weight])
+  @@index([tournamentId])
+  @@map("tournament_divisions")
+}
+
 // Tournament records remain in the frontend catalog during Phase 6. These
 // snapshot fields let registrations stay durable and auditable until the
 // tournament catalog is moved to the API in a later phase.
 model TournamentRegistration {
   id               String                       @id @default(cuid())
   tournamentId     String                       @db.VarChar(120)
+  tournamentDbId   String?
   tournamentName   String                       @db.VarChar(160)
   athleteAccountId String
   athleteName      String                       @db.VarChar(100)
@@ -276,6 +332,7 @@ model TournamentRegistration {
   team             Team                         @relation(fields: [teamId], references: [id], onDelete: Cascade)
   coach            UserAccount                  @relation("TournamentRegistrationCoach", fields: [coachAccountId], references: [id], onDelete: Cascade)
   reviewer         UserAccount?                 @relation("RegistrationReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  tournament       Tournament?                  @relation(fields: [tournamentDbId], references: [id], onDelete: SetNull)
   removalHistory   RegistrationRemovalHistory[]
 
   @@unique([tournamentId, teamId, athleteAccountId, division, weight])
