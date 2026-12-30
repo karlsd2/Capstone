@@ -1208,6 +1208,7 @@ export function CoachDashboard({ teams, onSaveTeam, user, onLogout, onRoleSwitch
         onRegister={designation ? id => openTournament("registrations", id) : undefined} />;
       case "registrations": return <CoachRegistrations key={tournamentId ?? "all"} initialTournamentId={tournamentId}
         team={designation ? activeTeam : undefined} coach={user.name || user.email}
+        apiEnabled={Boolean(user.apiRoles?.some(role => role === "HEAD_COACH" || role === "ASSISTANT_COACH"))}
         onTournaments={() => setView("tournaments")} />;
       case "schedules": return <CoachPublishedSchedules key={tournamentId ?? "all"} initialId={tournamentId}
         team={designation ? activeTeam.name : undefined} onTournament={id => openTournament("tournaments", id)} />;

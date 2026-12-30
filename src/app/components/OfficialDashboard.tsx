@@ -53,6 +53,7 @@ import { MatchScheduleView } from "./MatchScheduleView"
 import { MatchResultsView } from "./MatchResultsView"
 import { OfficialAvatar } from "./OfficialAvatar"
 import { readOfficialProfile, removeOfficialProfileAvatar, saveOfficialProfileAvatar } from "../lib/officialProfiles"
+import { listOfficialRegistrationsApi, removeTournamentRegistrationApi } from "../lib/apiRegistrations"
 import type { AuthUser, UserRole } from "./LoginPage"
 import { teamCoaches, isPendingCoach, type CoachApplication } from "../lib/coachApplications"
 
@@ -433,7 +434,7 @@ function RegistrationsView({ regs, ownTeams, books, onRemove, tournaments, initi
   regs: Registration[]
   ownTeams: Set<string>
 
-  onRemove: (id: string, entry: Registration, reason: string) => void
+  onRemove: (id: string, entry: Registration, reason: string) => void | Promise<void>
   books: Record<string, ResultBook>
 }) {
   const [search, setSearch] = useState("")
@@ -452,13 +453,13 @@ function RegistrationsView({ regs, ownTeams, books, onRemove, tournaments, initi
   const filtered = matches.filter(r => statusFilter === "all" || r.status === statusFilter)
   const ownTeam = (entry: Registration) => ownTeams.has(entry.team.trim().toLowerCase())
 
-  function confirmRemoval(event: React.FormEvent<HTMLFormElement>) {
+  async function confirmRemoval(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!decision || ownTeam(decision)) return
     const entry = decision
     const remarks = String(new FormData(event.currentTarget).get("remarks") ?? "").trim()
     try {
-      onRemove(names.get(entry.tournament)?.id ?? "", entry, remarks)
+      await onRemove(names.get(entry.tournament)?.id ?? "", entry, remarks)
       setNotice(entry.athleteName + " removed from " + entry.division + ". The coach can see your reason in Registrations.")
       setDecision(null)
       setError("")
@@ -1305,6 +1306,7 @@ export function OfficialDashboard({
   }
 
   const [registrations, setRegistrations] = useState(readTournamentRegistrations)
+  const apiRegistrationsEnabled = Boolean(user.apiRoles?.some(role => role === "OFFICIAL" || role === "SYSTEM_ADMIN"))
   const tournaments = catalog.map(item => participation(item, registrations))
   const pendingCoaches = applications.filter(isPendingCoach).length
 
@@ -1317,8 +1319,18 @@ export function OfficialDashboard({
 
   const [readByOfficial, setReadByOfficial] = useState(() => readScheduleData<string[]>(alertReadKey))
   useEffect(() => {
+    if (!apiRegistrationsEnabled) return
+    let mounted = true
+    listOfficialRegistrationsApi().then(next => {
+      if (mounted) setRegistrations(next)
+    }).catch(() => {
+      // Keep the existing browser preview if the API is unavailable.
+    })
+    return () => { mounted = false }
+  }, [apiRegistrationsEnabled, user.email])
+  useEffect(() => {
     function sync({ key }: StorageEvent) {
-      if (!key || key === registrationStorageKey) setRegistrations(readTournamentRegistrations())
+      if (!apiRegistrationsEnabled && (!key || key === registrationStorageKey)) setRegistrations(readTournamentRegistrations())
       if (!key || key === drawSettingsKey) setDrawSettings(readScheduleData<TournamentDrawSettings>(drawSettingsKey))
       if (!key || key === draftScheduleKey) setDrafts(readScheduleData<ScheduleDraft>(draftScheduleKey))
       if (!key || key === resultsKey) setResultBooks(readScheduleData<ResultBook>(resultsKey))
@@ -1326,7 +1338,7 @@ export function OfficialDashboard({
     }
     window.addEventListener("storage", sync)
     return () => window.removeEventListener("storage", sync)
-  }, [])
+  }, [apiRegistrationsEnabled])
   const readAlerts = readByOfficial[email] ?? []
   const preferences = readOfficialSettings()
   const alerts: OfficialAlert[] = [
@@ -1571,8 +1583,13 @@ export function OfficialDashboard({
             ownTeams={ownTeams}
 
             books={resultBooks}
-            onRemove={(id, entry, reason) => {
-              setRegistrations(removeTournamentRegistration(id, entry, user.name || user.email, reason, ownTeams))
+            onRemove={async (id, entry, reason) => {
+              if (apiRegistrationsEnabled && entry.apiId) {
+                const updated = await removeTournamentRegistrationApi(entry.apiId, reason)
+                setRegistrations(current => current.map(item => item.apiId === entry.apiId ? updated : item))
+              } else {
+                setRegistrations(removeTournamentRegistration(id, entry, user.name || user.email, reason, ownTeams))
+              }
               setDrafts(readScheduleData<ScheduleDraft>(draftScheduleKey))
               setDrawSettings(readScheduleData<TournamentDrawSettings>(drawSettingsKey))
             }}

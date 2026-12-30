@@ -47,3 +47,12 @@ Official approval creates a proposed team or assigns the applicant to an existin
 - `GET /api/teams/:id/roster` (assigned Head/Assistant Coach or team athlete reads the active roster)
 
 Approval is transactional: it creates or reactivates one athlete membership, marks the request approved, and rejects other pending team requests for that athlete. Composite uniqueness constraints prevent duplicate memberships and duplicate requests. Assistant Coaches can view the roster but cannot approve or reject join requests.
+## Phase 6 tournament registration endpoints
+
+- `POST /api/tournaments/:id/registrations` (Head/Assistant Coach submits an active team athlete)
+- `GET /api/teams/:id/registrations` (assigned Head/Assistant Coach reads that team's entries)
+- `GET /api/registrations` (Official/System Administrator reads and filters entries)
+- `PATCH /api/registrations/:id/remove` (Official/System Administrator removes an incorrect entry with a reason)
+- `GET /api/athletes/me/registrations` (Athlete reads their submitted entries)
+
+Phase 6 stores a tournament and division snapshot with every registration, validates active team membership, division age/gender, duplicate entries, and registration-open state, and records removal history. The tournament catalog remains the existing frontend catalog for now; moving tournament/division management into PostgreSQL is planned for a later phase.

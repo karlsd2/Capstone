@@ -10,11 +10,13 @@ import type { Team } from "../lib/teams";
 import { coachCompetitionHeading } from "./CoachCompetitionPages";
 import { beltRankOptions } from "../lib/beltRanks";
 import { BeltBadge } from "./BeltBadge";
+import { createTournamentRegistrationApi, listTeamRegistrationsApi } from "../lib/apiRegistrations";
+import { getTeamRosterApi, type ApiAthleteMembership } from "../lib/apiAthlete";
 
 const field = "mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal disabled:bg-slate-50";
 
-export function CoachRegistrations({ team, coach, initialTournamentId, onTournaments }: {
-  team?: Team; coach: string; initialTournamentId?: string; onTournaments: () => void;
+export function CoachRegistrations({ team, coach, initialTournamentId, onTournaments, apiEnabled = false }: {
+  team?: Team; coach: string; initialTournamentId?: string; onTournaments: () => void; apiEnabled?: boolean;
 }) {
   const { tournaments } = useTournamentCatalog();
   const [registrations, setRegistrations] = useState(readTournamentRegistrations);
@@ -27,10 +29,18 @@ export function CoachRegistrations({ team, coach, initialTournamentId, onTournam
   const [reviewTournamentId, setReviewTournamentId] = useState(initialTournamentId ?? "");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [apiRoster, setApiRoster] = useState<ApiAthleteMembership[]>([]);
+  const [apiLoading, setApiLoading] = useState(false);
+  const [apiAvailable, setApiAvailable] = useState(false);
   const available = tournaments.filter(item => item.status === "Registration Open");
   const tournament = available.find(item => item.id === tournamentId);
   const division = tournament?.divisions.find(item => item.id === divisionId);
-  const athletes = team ? rosterForTeam(team).filter(item => item.status === "Active") : [];
+  const localAthletes = team ? rosterForTeam(team).filter(item => item.status === "Active") : [];
+  const athletes = apiAvailable
+    ? localAthletes.filter(item => apiRoster.some(rosterItem => rosterItem.athlete.profile?.id === item.athleteId ||
+      rosterItem.athlete.id === item.athleteId ||
+      rosterItem.athlete.fullName.trim().toLowerCase() === item.name.trim().toLowerCase()))
+    : localAthletes;
   const athlete = athletes.find(item => item.athleteId === athleteId);
   const entries = registrations.filter(item => item.team === team?.name);
   const priorEntry = [...entries].reverse().find(entry => athlete && entry.status === "approved" &&
@@ -46,6 +56,22 @@ export function CoachRegistrations({ team, coach, initialTournamentId, onTournam
   const knownBelt = belt && !["—", "-", "Not provided"].includes(belt);
 
   useEffect(() => {
+    if (!apiEnabled || !team) return;
+    let mounted = true;
+    setApiLoading(true);
+    Promise.all([listTeamRegistrationsApi(team.id), getTeamRosterApi(team.id)]).then(([nextRegistrations, nextRoster]) => {
+      if (!mounted) return;
+      setRegistrations(nextRegistrations);
+      setApiRoster(nextRoster);
+      setApiAvailable(true);
+    }).catch(() => {
+      // Keep the browser preview available when the API is offline.
+      if (mounted) setApiAvailable(false);
+    }).finally(() => { if (mounted) setApiLoading(false); });
+    return () => { mounted = false; };
+  }, [apiEnabled, team?.id]);
+
+  useEffect(() => {
     const refresh = () => setRegistrations(readTournamentRegistrations());
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
@@ -57,7 +83,7 @@ export function CoachRegistrations({ team, coach, initialTournamentId, onTournam
     setBeltInput("");
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!team || !tournament || !division || !athlete) return;
     setError("");
@@ -79,6 +105,40 @@ export function CoachRegistrations({ team, coach, initialTournamentId, onTournam
       return;
     }
     try {
+      if (apiEnabled && apiAvailable && team.id) {
+        const serverAthlete = apiRoster.find(item => item.athlete.profile?.id === athlete.athleteId ||
+          item.athlete.id === athlete.athleteId ||
+          item.athlete.fullName.trim().toLowerCase() === athlete.name.trim().toLowerCase());
+        if (!serverAthlete) {
+          throw new Error("This roster athlete is not linked to an active account. Refresh the roster and try again.");
+        }
+        const saved = await createTournamentRegistrationApi({
+          tournamentId: tournament.id,
+          tournamentName: tournament.registrationName ?? tournament.name,
+          athleteAccountId: serverAthlete.athlete.id,
+          athleteId: athlete.athleteId,
+          athleteName: athlete.name,
+          teamId: team.id,
+          teamName: team.name,
+          coachName: coach,
+          division: registrationDivision(division),
+          divisionGender: division.gender,
+          divisionAge: division.age,
+          belt: entryBelt,
+          weight: division.weight || "N/A",
+          age: competitionAge,
+          competitionDate: tournament.date,
+          registrationOpen: true,
+        });
+        setRegistrations(current => [saved, ...current.filter(item => item.apiId !== saved.apiId)]);
+        setReviewTournamentId(tournament.id);
+        setStatus("all");
+        setNotice(athlete.name + " is registered for " + tournament.name + ".");
+        setAthleteId("");
+        setAgeOverride(undefined);
+        setBeltInput("");
+        return;
+      }
       setRegistrations(submitTournamentRegistration(tournament.id, {
         athleteId: athlete.athleteId, athleteName: athlete.name, team: team.name, coach, belt: entryBelt,
         tournament: tournament.registrationName ?? tournament.name,
@@ -146,7 +206,7 @@ export function CoachRegistrations({ team, coach, initialTournamentId, onTournam
             {knownBelt && <p className="flex items-center gap-1">Current roster belt <strong><BeltBadge belt={belt} /></strong></p>}
             {athlete.weightKg && <p>Profile weight <strong>{athlete.weightKg} kg</strong></p>}
           </div>}
-          <button disabled={!athlete || !division} className="rounded-lg role-primary-bg role-primary-bg-hover px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Register athlete</button>
+          <button disabled={!athlete || !division || apiLoading} className="rounded-lg role-primary-bg role-primary-bg-hover px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{apiLoading ? "Loading roster…" : "Register athlete"}</button>
           {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         </form>}
