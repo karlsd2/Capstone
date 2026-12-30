@@ -9,7 +9,7 @@ import { buildRankingSnapshot, rankingsKey, readPublishedRankings } from "../lib
 import { useTournamentCatalog } from "../lib/tournamentCatalog"
 import { drawSettingsKey, type DivisionDrawSettings, type TournamentDrawSettings } from "../lib/competitionDraw"
 import { defaultMedalWeights, resultsKey, type MedalWeights, type ResultBook } from "../lib/competitionResults"
-import { draftScheduleKey, readScheduleData, scheduleDivisions, scheduleSource, type ScheduleDraft } from "../lib/matchSchedule"
+import { draftScheduleKey, publishedScheduleKey, readScheduleData, scheduleDivisions, scheduleSource, type ScheduleDraft } from "../lib/matchSchedule"
 import { StaffList } from "./CoachingStaff"
 import { rosterForTeam, teamRecords } from "../lib/rosters"
 import { beltRankOption } from "../lib/beltRanks"
@@ -51,9 +51,11 @@ import { EventCalendar } from "./EventCalendar"
 import { CoachVerificationView } from "./CoachVerificationView"
 import { MatchScheduleView } from "./MatchScheduleView"
 import { MatchResultsView } from "./MatchResultsView"
+import { resultsPublicationKey } from "../lib/publishedResults"
 import { OfficialAvatar } from "./OfficialAvatar"
 import { readOfficialProfile, removeOfficialProfileAvatar, saveOfficialProfileAvatar } from "../lib/officialProfiles"
 import { listOfficialRegistrationsApi, removeTournamentRegistrationApi } from "../lib/apiRegistrations"
+import { listCompetitionArtifactsApi, saveCompetitionArtifactApi, deleteCompetitionArtifactApi } from "../lib/apiCompetition"
 import type { AuthUser, UserRole } from "./LoginPage"
 import { teamCoaches, isPendingCoach, type CoachApplication } from "../lib/coachApplications"
 
@@ -1288,6 +1290,19 @@ export function OfficialDashboard({
   const [competitionEvent, setCompetitionEvent] = useState<"Kyorugi" | "Poomsae">()
   const [initialTournament, setInitialTournament] = useState("")
   const [, setAvatarVersion] = useState(0)
+  const apiCompetitionEnabled = Boolean(user.apiRoles?.some(role => role === "OFFICIAL" || role === "SYSTEM_ADMIN"))
+
+  function persistCompetitionArtifact(tournamentId: string, kind: Parameters<typeof saveCompetitionArtifactApi>[1], payload: Record<string, unknown>) {
+    if (!apiCompetitionEnabled) return
+    void saveCompetitionArtifactApi(tournamentId, kind, payload).catch(() => {
+      // The browser preview remains the source of truth if the API is unavailable.
+    })
+  }
+
+  function removeCompetitionArtifact(tournamentId: string, kind: Parameters<typeof deleteCompetitionArtifactApi>[1]) {
+    if (!apiCompetitionEnabled) return
+    void deleteCompetitionArtifactApi(tournamentId, kind).catch(() => undefined)
+  }
 
   function saveDraw(id: string, division: string, settings: DivisionDrawSettings) {
     if (readScheduleData<ResultBook>(resultsKey)[id]) throw new Error("Results have already been recorded for this draw.")
@@ -1295,6 +1310,7 @@ export function OfficialDashboard({
     next[id] = { ...next[id], [division]: settings }
     localStorage.setItem(drawSettingsKey, JSON.stringify(next))
     setDrawSettings(next)
+    persistCompetitionArtifact(id, "DRAW", { settings: next[id] })
   }
 
   const [resultBooks, setResultBooks] = useState(() => readScheduleData<ResultBook>(resultsKey))
@@ -1318,6 +1334,8 @@ export function OfficialDashboard({
     else delete next[id]
     localStorage.setItem(resultsKey, JSON.stringify(next))
     setResultBooks(next)
+    if (Object.keys(book.outcomes).length) persistCompetitionArtifact(id, "RESULT_BOOK", { book })
+    else removeCompetitionArtifact(id, "RESULT_BOOK")
   }
 
   const [registrations, setRegistrations] = useState(readTournamentRegistrations)
@@ -1343,6 +1361,41 @@ export function OfficialDashboard({
     })
     return () => { mounted = false }
   }, [apiRegistrationsEnabled, user.email])
+  useEffect(() => {
+    if (!apiCompetitionEnabled) return
+    let mounted = true
+    listCompetitionArtifactsApi().then(artifacts => {
+      if (!mounted || !artifacts.length) return
+      const nextDraws = readScheduleData<TournamentDrawSettings>(drawSettingsKey)
+      const nextDrafts = readScheduleData<ScheduleDraft>(draftScheduleKey)
+      const nextResults = readScheduleData<ResultBook>(resultsKey)
+      for (const artifact of artifacts) {
+        const payload = artifact.payload as Record<string, unknown>
+        if (artifact.kind === "DRAW" && payload.settings) nextDraws[artifact.tournamentId] = payload.settings as TournamentDrawSettings
+        if (artifact.kind === "SCHEDULE_DRAFT" && payload.draft) nextDrafts[artifact.tournamentId] = payload.draft as ScheduleDraft
+        if (artifact.kind === "RESULT_BOOK" && payload.book) nextResults[artifact.tournamentId] = payload.book as ResultBook
+        if (artifact.kind === "SCHEDULE_PUBLICATION" && payload.schedule) {
+          const published = readScheduleData<Record<string, unknown>>(publishedScheduleKey)
+          published[artifact.tournamentId] = payload.schedule as Record<string, unknown>
+          localStorage.setItem(publishedScheduleKey, JSON.stringify(published))
+        }
+        if (artifact.kind === "RESULT_PUBLICATION" && payload.publication) {
+          const published = readScheduleData<Record<string, unknown>>(resultsPublicationKey)
+          published[artifact.tournamentId] = payload.publication as Record<string, unknown>
+          localStorage.setItem(resultsPublicationKey, JSON.stringify(published))
+        }
+      }
+      localStorage.setItem(drawSettingsKey, JSON.stringify(nextDraws))
+      localStorage.setItem(draftScheduleKey, JSON.stringify(nextDrafts))
+      localStorage.setItem(resultsKey, JSON.stringify(nextResults))
+      if (mounted) {
+        setDrawSettings(nextDraws)
+        setDrafts(nextDrafts)
+        setResultBooks(nextResults)
+      }
+    }).catch(() => undefined)
+    return () => { mounted = false }
+  }, [apiCompetitionEnabled])
   useEffect(() => {
     function sync({ key }: StorageEvent) {
       if (!apiRegistrationsEnabled && (!key || key === registrationStorageKey)) setRegistrations(readTournamentRegistrations())
@@ -1556,12 +1609,18 @@ export function OfficialDashboard({
             onResults={(key, event) => openCompetition("results", key, event)} />
         ) : step === "schedule" ? (
           <MatchScheduleView key={id} tournamentId={id} registrations={registrations} tournaments={tournaments}
-            drawSettings={drawSettings} recordedSource={resultBook?.source} draft={scheduleDraft} onSaved={setDrafts}
+            drawSettings={drawSettings} recordedSource={resultBook?.source} draft={scheduleDraft}
+            onSaved={(next) => {
+              setDrafts(next)
+              if (next[id]) persistCompetitionArtifact(id, "SCHEDULE_DRAFT", { draft: next[id] })
+            }}
+            onPublished={(tournamentId, publication) => persistCompetitionArtifact(tournamentId, "SCHEDULE_PUBLICATION", { schedule: publication })}
             onDraw={() => openCompetition("brackets", id)} onResults={() => openCompetition("results", id)} />
         ) : (
           <MatchResultsView key={id} tournamentId={id} tournaments={tournaments} registrations={registrations} draft={scheduleDraft}
             books={resultBooks} official={user.name || user.email} onSave={saveResults} drawSettings={drawSettings}
-            initialEvent={competitionEvent} onSchedule={() => openCompetition("schedule", id)} />
+            initialEvent={competitionEvent} onSchedule={() => openCompetition("schedule", id)}
+            onPublished={(tournamentId, publication) => persistCompetitionArtifact(tournamentId, "RESULT_PUBLICATION", { publication })} />
         )}
         {id && step === "results" && <div className="flex flex-wrap gap-3 text-sm font-semibold">
           <button className="rounded-lg border bg-white px-4 py-2 hover:bg-blue-50" onClick={() => { setCompetitionTournament(id); navigate("medals") }}>Medal tally</button>

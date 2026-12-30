@@ -19,6 +19,9 @@ import { publishedTeamRecords } from "./lib/rosters"
 import { athleteProfilePrefix } from "./lib/athleteProfiles"
 import { createTeamApi, decideCoachApplicationApi, listCoachApplicationsApi, listTeamsApi, updateTeamApi, type CoachDecisionStatus } from "./lib/apiCoach"
 import { createTournamentApi, listTournamentsApi, updateTournamentApi } from "./lib/apiTournaments"
+import { listPublishedCompetitionArtifactsApi } from "./lib/apiCompetition"
+import { publishedScheduleKey, readScheduleData } from "./lib/matchSchedule"
+import { resultsPublicationKey } from "./lib/publishedResults"
 import type { Tournament } from "./components/TournamentDialog"
 
 type ViewMode = UserRole | "login" | "guest" | "athlete-register" | "coach-apply" | "coach-status" | "workspaces"
@@ -56,6 +59,33 @@ export default function App() {
       window.removeEventListener("focus", refresh)
       document.removeEventListener("visibilitychange", refresh)
     }
+  }, [])
+  useEffect(() => {
+    let mounted = true
+    listPublishedCompetitionArtifactsApi().then(artifacts => {
+      if (!mounted || !artifacts.length) return
+      const schedules = readScheduleData<Record<string, unknown>>(publishedScheduleKey)
+      const results = readScheduleData<Record<string, unknown>>(resultsPublicationKey)
+      let changed = false
+      for (const artifact of artifacts) {
+        const payload = artifact.payload as Record<string, unknown>
+        if (artifact.kind === "SCHEDULE_PUBLICATION" && payload.schedule) {
+          schedules[artifact.tournamentId] = payload.schedule as Record<string, unknown>
+          changed = true
+        }
+        if (artifact.kind === "RESULT_PUBLICATION" && payload.publication) {
+          results[artifact.tournamentId] = payload.publication as Record<string, unknown>
+          changed = true
+        }
+      }
+      if (!changed) return
+      try {
+        localStorage.setItem(publishedScheduleKey, JSON.stringify(schedules))
+        localStorage.setItem(resultsPublicationKey, JSON.stringify(results))
+      } catch { /* Keep the public API snapshot in memory on storage errors. */ }
+      tick(value => value + 1)
+    }).catch(() => { /* Keep the browser publication preview when the API is unavailable. */ })
+    return () => { mounted = false }
   }, [])
   useEffect(() => {
     try {

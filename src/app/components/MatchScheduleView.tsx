@@ -14,7 +14,7 @@ const input = "mt-1 block min-w-0 w-full rounded-lg border border-gray-200 bg-wh
 const primary = "rounded-lg role-primary-bg role-primary-bg-hover px-4 py-2 text-sm font-semibold text-white";
 const secondary = "rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-zinc-700 hover:bg-gray-50 disabled:opacity-50";
 
-export function MatchScheduleView({ registrations, tournaments, recordedSource, draft, onSaved, drawSettings, tournamentId, onResults, onDraw }: {
+export function MatchScheduleView({ registrations, tournaments, recordedSource, draft, onSaved, drawSettings, tournamentId, onResults, onDraw, onPublished }: {
   registrations: Registration[];
   tournaments: Tournament[];
   recordedSource?: string;
@@ -24,6 +24,7 @@ export function MatchScheduleView({ registrations, tournaments, recordedSource, 
   drawSettings: Record<string, TournamentDrawSettings>;
   tournamentId: string;
   onResults: () => void;
+  onPublished?: (tournamentId: string, publication: PublishedSchedule) => void;
 }) {
   const [notice, setNotice] = useState("");
   const tournament = tournaments.find((item) => item.id === tournamentId);
@@ -42,6 +43,7 @@ export function MatchScheduleView({ registrations, tournaments, recordedSource, 
       notice={notice}
       setNotice={setNotice}
       onResults={onResults}
+      onPublished={onPublished}
       save={(draft) => {
         const next = { ...readScheduleData<ScheduleDraft>(draftScheduleKey), [tournament.id]: draft };
         localStorage.setItem(draftScheduleKey, JSON.stringify(next));
@@ -51,7 +53,7 @@ export function MatchScheduleView({ registrations, tournaments, recordedSource, 
   );
 }
 
-function TournamentSchedule({ tournament, entries, draft, drawSettings, recordedSource, notice, setNotice, save, onResults, onDraw }: {
+function TournamentSchedule({ tournament, entries, draft, drawSettings, recordedSource, notice, setNotice, save, onResults, onDraw, onPublished }: {
   onDraw: () => void;
   tournament: Tournament;
   entries: Registration[];
@@ -62,6 +64,7 @@ function TournamentSchedule({ tournament, entries, draft, drawSettings, recorded
   setNotice: (notice: string) => void;
   save: (draft: ScheduleDraft) => void;
   onResults: () => void;
+  onPublished?: (tournamentId: string, publication: PublishedSchedule) => void;
 }) {
   const published = readScheduleData<PublishedSchedule>(publishedScheduleKey)[tournament.id];
   const [selectedDay, setSelectedDay] = useState("");
@@ -133,6 +136,7 @@ function TournamentSchedule({ tournament, entries, draft, drawSettings, recorded
       const record = { tournament: tournament.name, activities: publicRows, publishedAt: new Date().toISOString() };
       const saved = readScheduleData<PublishedSchedule>(publishedScheduleKey);
       localStorage.setItem(publishedScheduleKey, JSON.stringify({ ...saved, [tournament.id]: record }));
+      onPublished?.(tournament.id, record);
       setNotice("Schedule published. Guests can now see these assignments.");
     } catch {
       setError("Could not publish the schedule in this browser.");
