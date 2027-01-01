@@ -70,6 +70,9 @@ enum CompetitionArtifactKind {
   SCHEDULE_PUBLICATION
   RESULT_BOOK
   RESULT_PUBLICATION
+  RANKING_PUBLICATION
+  MEDAL_PUBLICATION
+  REPORT_PUBLICATION
 }
 
 model UserAccount {
@@ -314,19 +317,21 @@ model TournamentDivision {
 // schedules and result books). These snapshots make those objects durable
 // without duplicating the bracket and scoring rules in the API layer.
 model CompetitionArtifact {
-  id          String                  @id @default(cuid())
-  tournamentId String
-  kind        CompetitionArtifactKind
-  payload     Json
-  publishedAt DateTime?
-  createdAt   DateTime                @default(now())
-  updatedAt   DateTime                @updatedAt
-  updatedBy   String?
-  tournament  Tournament              @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
-  updater     UserAccount?            @relation("CompetitionArtifactUpdater", fields: [updatedBy], references: [id], onDelete: SetNull)
+  id           String                  @id @default(cuid())
+  scopeKey     String                  @db.VarChar(180)
+  tournamentId String?
+  kind         CompetitionArtifactKind
+  payload      Json
+  publishedAt  DateTime?
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
+  updatedBy    String?
+  tournament   Tournament?             @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  updater      UserAccount?            @relation("CompetitionArtifactUpdater", fields: [updatedBy], references: [id], onDelete: SetNull)
 
-  @@unique([tournamentId, kind])
+  @@unique([scopeKey, kind])
   @@index([kind, publishedAt])
+  @@index([tournamentId])
   @@map("competition_artifacts")
 }
 

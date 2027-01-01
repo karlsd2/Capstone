@@ -6,9 +6,13 @@ export type CompetitionArtifactKind =
   | "SCHEDULE_PUBLICATION"
   | "RESULT_BOOK"
   | "RESULT_PUBLICATION"
+  | "RANKING_PUBLICATION"
+  | "MEDAL_PUBLICATION"
+  | "REPORT_PUBLICATION"
 
 export interface CompetitionArtifact<T = Record<string, unknown>> {
-  tournamentId: string
+  tournamentId: string | null
+  scopeKey: string
   kind: CompetitionArtifactKind
   payload: T
   publishedAt: string | null
@@ -43,6 +47,18 @@ export async function saveCompetitionArtifactApi<T extends Record<string, unknow
 ) {
   const result = await apiRequest<{ artifact: CompetitionArtifact<T> }>(
     `/api/competition-artifacts/${encodeURIComponent(tournamentId)}/${kind}`,
+    { method: "PUT", body: JSON.stringify({ payload }) },
+  )
+  return mapArtifact<T>(result.artifact)
+}
+
+export async function saveScopedCompetitionArtifactApi<T extends Record<string, unknown>>(
+  scopeKey: string,
+  kind: CompetitionArtifactKind,
+  payload: T,
+) {
+  const result = await apiRequest<{ artifact: CompetitionArtifact<T> }>(
+    `/api/competition-artifacts/scope/${encodeURIComponent(scopeKey)}/${kind}`,
     { method: "PUT", body: JSON.stringify({ payload }) },
   )
   return mapArtifact<T>(result.artifact)

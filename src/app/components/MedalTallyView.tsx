@@ -7,7 +7,7 @@ const medalTypes = ["gold", "silver", "bronze"] as const;
 const input = "mt-1 block w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-zinc-800";
 const button = "rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-gray-50";
 
-export function MedalTallyView({ books, tournaments, weights, initialTournament, onWeights, onResults, onRankings }: {
+export function MedalTallyView({ books, tournaments, weights, initialTournament, onWeights, onResults, onRankings, onPublish }: {
   books: Record<string, ResultBook>;
   tournaments: Tournament[];
   weights: MedalWeights;
@@ -15,6 +15,7 @@ export function MedalTallyView({ books, tournaments, weights, initialTournament,
   onWeights: (weights: MedalWeights) => void;
   onResults: (id: string) => void;
   onRankings: () => void;
+  onPublish?: (snapshot: { tournamentId: string; teams: ReturnType<typeof summarizeResults>["teams"]; belts: ReturnType<typeof summarizeResults>["belts"]; headToHead: ReturnType<typeof summarizeResults>["headToHead"]; weights: MedalWeights; publishedAt: string }) => void;
 }) {
   const choices = new Map(tournaments.map((item) => [item.id, item.name]));
   for (const [id, book] of Object.entries(books)) {
@@ -45,6 +46,11 @@ export function MedalTallyView({ books, tournaments, weights, initialTournament,
         </label>
         <button type="button" className={button} onClick={() => onResults(id)}>Competition Results</button>
         <button type="button" className={button} onClick={onRankings}>Review rankings</button>
+        {onPublish && <button type="button" className="rounded-lg role-primary-bg px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+          disabled={!teams.length} onClick={() => {
+            onPublish({ tournamentId: id || "all", teams, belts, headToHead, weights, publishedAt: new Date().toISOString() });
+            setMessage("Medal tally published for public standings.");
+          }}>Publish medal tally</button>}
       </div>
 
       <section key={id} className="rounded-xl border border-gray-200 bg-white">
