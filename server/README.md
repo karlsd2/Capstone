@@ -74,7 +74,10 @@ Authenticated pages use the API catalog when available. The existing browser cat
 - `PUT /api/competition-artifacts/:tournamentId/RESULT_BOOK` (save recorded Kyorugi/Poomsae outcomes)
 - `PUT /api/competition-artifacts/:tournamentId/RESULT_PUBLICATION` (publish results and placements for guests)
 - `DELETE /api/competition-artifacts/:tournamentId/:kind` (remove an unpublished draft/result snapshot)
-- `GET /api/public/competition-artifacts` (public published schedules and results only)
+- `PUT /api/competition-artifacts/scope/:scopeKey/RANKING_PUBLICATION` (publish season athlete/team rankings)
+- `PUT /api/competition-artifacts/scope/:scopeKey/MEDAL_PUBLICATION` (publish tournament or season medal tallies)
+- `PUT /api/competition-artifacts/scope/:scopeKey/REPORT_PUBLICATION` (publish a filtered report snapshot)
+- `GET /api/public/competition-artifacts` (public published schedules, results, rankings, and medal tallies only)
 - `GET /api/competition-artifacts/:tournamentId` (published artifacts for one tournament)
 
-The API stores the existing frontend domain objects as JSON snapshots. This keeps the current bracket generation, schedule validation, scoring, rankings, and medal calculations shared by the UI while making official saves durable. Drafts and draw settings are never exposed by the public endpoint. The frontend hydrates local storage from the API when authenticated and falls back to the browser preview when the API is unavailable.
+The API stores the existing frontend domain objects as JSON snapshots. This keeps the current bracket generation, schedule validation, scoring, ranking, medal, and report calculations shared by the UI while making official publications durable. Drafts, draw settings, unpublished result books, and report snapshots remain restricted to Official/System Administrator workspaces. The frontend hydrates local storage from the API when authenticated or visiting the public site and falls back to the browser preview when the API is unavailable.

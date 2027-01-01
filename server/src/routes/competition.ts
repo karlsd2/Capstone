@@ -11,9 +11,13 @@ import {
   saveCompetitionArtifact,
 } from "../competition/competitionService.js"
 
-const kinds = ["DRAW", "SCHEDULE_DRAFT", "SCHEDULE_PUBLICATION", "RESULT_BOOK", "RESULT_PUBLICATION"] as const
+const kinds = [
+  "DRAW", "SCHEDULE_DRAFT", "SCHEDULE_PUBLICATION", "RESULT_BOOK", "RESULT_PUBLICATION",
+  "RANKING_PUBLICATION", "MEDAL_PUBLICATION", "REPORT_PUBLICATION",
+] as const
 const artifactSchema = z.object({
-  tournamentId: z.string().trim().min(1).max(120),
+  scopeKey: z.string().trim().min(1).max(180),
+  tournamentId: z.string().trim().min(1).max(120).optional(),
   kind: z.enum(kinds),
   payload: z.record(z.string(), z.unknown()),
 })
@@ -39,8 +43,8 @@ function handleError(error: unknown, response: Parameters<import("express").Requ
 
 export const competitionRouter = Router()
 
-// Public pages only receive published schedules and results. Drafts and draw
-// settings never leave the official workspace through this endpoint.
+// Public pages only receive explicitly published competition artifacts. Drafts,
+// draw settings, and unpublished result books stay inside the official workspace.
 competitionRouter.get("/public/competition-artifacts", async (_request, response, next) => {
   try {
     const prisma = database(response)
@@ -72,6 +76,23 @@ competitionRouter.put("/competition-artifacts/:tournamentId/:kind", requireRole(
     if (!prisma) return
     const input = artifactSchema.parse({
       tournamentId: String(request.params.tournamentId),
+      scopeKey: String(request.params.tournamentId),
+      kind: String(request.params.kind),
+      payload: request.body?.payload,
+    })
+    response.json({ artifact: await saveCompetitionArtifact(prisma, {
+      ...input,
+      payload: input.payload as Prisma.InputJsonValue,
+    }, request.session.accountId as string) })
+  } catch (error) { handleError(error, response, next) }
+})
+
+competitionRouter.put("/competition-artifacts/scope/:scopeKey/:kind", requireRole("OFFICIAL", "SYSTEM_ADMIN"), async (request, response, next) => {
+  try {
+    const prisma = database(response)
+    if (!prisma) return
+    const input = artifactSchema.parse({
+      scopeKey: String(request.params.scopeKey),
       kind: String(request.params.kind),
       payload: request.body?.payload,
     })

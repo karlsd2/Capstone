@@ -5,7 +5,7 @@ import { OfficialBeltPromotions } from "./BeltPromotionViews"
 import { pendingApplication, readBeltRecords } from "../lib/beltPromotions"
 import { MedalTallyView } from "./MedalTallyView"
 import { RankingBoard } from "./RankingBoard"
-import { buildRankingSnapshot, rankingsKey, readPublishedRankings } from "../lib/publishedRankings"
+import { buildRankingSnapshot, rankingsKey, readPublishedRankings, type RankingSnapshot } from "../lib/publishedRankings"
 import { useTournamentCatalog } from "../lib/tournamentCatalog"
 import { drawSettingsKey, type DivisionDrawSettings, type TournamentDrawSettings } from "../lib/competitionDraw"
 import { defaultMedalWeights, resultsKey, type MedalWeights, type ResultBook } from "../lib/competitionResults"
@@ -55,7 +55,8 @@ import { resultsPublicationKey } from "../lib/publishedResults"
 import { OfficialAvatar } from "./OfficialAvatar"
 import { readOfficialProfile, removeOfficialProfileAvatar, saveOfficialProfileAvatar } from "../lib/officialProfiles"
 import { listOfficialRegistrationsApi, removeTournamentRegistrationApi } from "../lib/apiRegistrations"
-import { listCompetitionArtifactsApi, saveCompetitionArtifactApi, deleteCompetitionArtifactApi } from "../lib/apiCompetition"
+import { listCompetitionArtifactsApi, saveCompetitionArtifactApi, saveScopedCompetitionArtifactApi, deleteCompetitionArtifactApi } from "../lib/apiCompetition"
+import { medalTalliesKey, reportsKey } from "../lib/competitionStorage"
 import type { AuthUser, UserRole } from "./LoginPage"
 import { teamCoaches, isPendingCoach, type CoachApplication } from "../lib/coachApplications"
 
@@ -617,11 +618,12 @@ function RegistrationsView({ regs, ownTeams, books, onRemove, tournaments, initi
   )
 }
 
-function RankingsView({ books, weights, onResults, onMedals }: {
+function RankingsView({ books, weights, onResults, onMedals, onPublish }: {
   books: ResultBook[]
   weights: MedalWeights
   onResults: () => void
   onMedals: () => void
+  onPublish?: (snapshot: RankingSnapshot) => void
 }) {
   const [published, setPublished] = useState(readPublishedRankings)
   useEffect(() => {
@@ -639,6 +641,7 @@ function RankingsView({ books, weights, onResults, onMedals }: {
     try {
       localStorage.setItem(rankingsKey, JSON.stringify(snapshot))
       setPublished(snapshot)
+      onPublish?.(snapshot)
       setError("")
     } catch {
       setError("Could not save the rankings in this browser.")
@@ -1304,6 +1307,13 @@ export function OfficialDashboard({
     void deleteCompetitionArtifactApi(tournamentId, kind).catch(() => undefined)
   }
 
+  function persistScopedArtifact(scopeKey: string, kind: Parameters<typeof saveScopedCompetitionArtifactApi>[1], payload: Record<string, unknown>) {
+    if (!apiCompetitionEnabled) return
+    void saveScopedCompetitionArtifactApi(scopeKey, kind, payload).catch(() => {
+      // Keep the local publication available when the API is temporarily offline.
+    })
+  }
+
   function saveDraw(id: string, division: string, settings: DivisionDrawSettings) {
     if (readScheduleData<ResultBook>(resultsKey)[id]) throw new Error("Results have already been recorded for this draw.")
     const next = readScheduleData<TournamentDrawSettings>(drawSettingsKey)
@@ -1371,18 +1381,31 @@ export function OfficialDashboard({
       const nextResults = readScheduleData<ResultBook>(resultsKey)
       for (const artifact of artifacts) {
         const payload = artifact.payload as Record<string, unknown>
-        if (artifact.kind === "DRAW" && payload.settings) nextDraws[artifact.tournamentId] = payload.settings as TournamentDrawSettings
-        if (artifact.kind === "SCHEDULE_DRAFT" && payload.draft) nextDrafts[artifact.tournamentId] = payload.draft as ScheduleDraft
-        if (artifact.kind === "RESULT_BOOK" && payload.book) nextResults[artifact.tournamentId] = payload.book as ResultBook
+        if (artifact.kind === "DRAW" && payload.settings) nextDraws[artifact.scopeKey] = payload.settings as TournamentDrawSettings
+        if (artifact.kind === "SCHEDULE_DRAFT" && payload.draft) nextDrafts[artifact.scopeKey] = payload.draft as ScheduleDraft
+        if (artifact.kind === "RESULT_BOOK" && payload.book) nextResults[artifact.scopeKey] = payload.book as ResultBook
         if (artifact.kind === "SCHEDULE_PUBLICATION" && payload.schedule) {
           const published = readScheduleData<Record<string, unknown>>(publishedScheduleKey)
-          published[artifact.tournamentId] = payload.schedule as Record<string, unknown>
+          published[artifact.scopeKey] = payload.schedule as Record<string, unknown>
           localStorage.setItem(publishedScheduleKey, JSON.stringify(published))
         }
         if (artifact.kind === "RESULT_PUBLICATION" && payload.publication) {
           const published = readScheduleData<Record<string, unknown>>(resultsPublicationKey)
-          published[artifact.tournamentId] = payload.publication as Record<string, unknown>
+          published[artifact.scopeKey] = payload.publication as Record<string, unknown>
           localStorage.setItem(resultsPublicationKey, JSON.stringify(published))
+        }
+        if (artifact.kind === "RANKING_PUBLICATION" && payload.snapshot) {
+          localStorage.setItem(rankingsKey, JSON.stringify(payload.snapshot))
+        }
+        if (artifact.kind === "MEDAL_PUBLICATION" && payload.snapshot) {
+          const published = readScheduleData<Record<string, unknown>>(medalTalliesKey)
+          published[artifact.scopeKey] = payload.snapshot as Record<string, unknown>
+          localStorage.setItem(medalTalliesKey, JSON.stringify(published))
+        }
+        if (artifact.kind === "REPORT_PUBLICATION" && payload.report) {
+          const published = readScheduleData<Record<string, unknown>>(reportsKey)
+          published[artifact.scopeKey] = payload
+          localStorage.setItem(reportsKey, JSON.stringify(published))
         }
       }
       localStorage.setItem(drawSettingsKey, JSON.stringify(nextDraws))
@@ -1680,12 +1703,20 @@ export function OfficialDashboard({
           onTournament={(id) => navigate("tournaments", id)}
           onSchedule={(id) => openCompetition("schedule", id)} />
       case "rankings":
-        return <RankingsView books={books} weights={medalWeights} onResults={() => navigate("results")} onMedals={() => navigate("medals")} />
+        return <RankingsView books={books} weights={medalWeights} onResults={() => navigate("results")} onMedals={() => navigate("medals")}
+          onPublish={(snapshot) => persistScopedArtifact("rankings:season", "RANKING_PUBLICATION", { snapshot })} />
       case "medals":
         return <MedalTallyView books={resultBooks} tournaments={tournaments} weights={medalWeights}
           initialTournament={competitionTournament}
           onResults={(id) => openCompetition("results", id)}
           onRankings={() => navigate("rankings")}
+          onPublish={(snapshot) => {
+            const scope = `medals:${snapshot.tournamentId || "all"}`
+            persistScopedArtifact(scope, "MEDAL_PUBLICATION", { snapshot })
+            const published = readScheduleData<Record<string, unknown>>(medalTalliesKey)
+            published[scope] = snapshot
+            localStorage.setItem(medalTalliesKey, JSON.stringify(published))
+          }}
           onWeights={(weights) => {
             localStorage.setItem("tkd-medal-weights", JSON.stringify(weights))
             setMedalWeights(weights)
@@ -1700,7 +1731,13 @@ export function OfficialDashboard({
           />
         )
       case "reports":
-        return <OfficialReports initialTournament={initialTournament} tournaments={tournaments} registrations={registrations} books={resultBooks} drawSettings={drawSettings} weights={medalWeights} />
+        return <OfficialReports initialTournament={initialTournament} tournaments={tournaments} registrations={registrations} books={resultBooks} drawSettings={drawSettings} weights={medalWeights}
+          onPublish={(scopeKey, payload) => {
+            persistScopedArtifact(scopeKey, "REPORT_PUBLICATION", payload)
+            const published = readScheduleData<Record<string, unknown>>(reportsKey)
+            published[scopeKey] = payload
+            localStorage.setItem(reportsKey, JSON.stringify(published))
+          }} />
       case "notifications":
         return <NotificationsView items={alerts} read={readAlerts} onReadAll={() => markAlertsRead(alerts.map((item) => item.id))}
           onOpen={(item) => {

@@ -15,13 +15,14 @@ const openReportDatePickerFromIcon = (event: React.MouseEvent<HTMLInputElement>)
   const bounds = input.getBoundingClientRect();
   if (event.clientX - bounds.left <= 48) input.showPicker?.();
 };
-export function OfficialReports({ initialTournament, tournaments, registrations, books, drawSettings, weights }: {
+export function OfficialReports({ initialTournament, tournaments, registrations, books, drawSettings, weights, onPublish }: {
   initialTournament: string;
   tournaments: Tournament[];
   registrations: Registration[];
   books: Record<string, ResultBook>;
   drawSettings: Record<string, TournamentDrawSettings>;
   weights: MedalWeights;
+  onPublish?: (scopeKey: string, payload: Record<string, unknown>) => void;
 }) {
   const [drafts] = useState(() => readScheduleData<ScheduleDraft>(draftScheduleKey));
   const emptyFilters = { from: "", to: "", tournament: "", division: "" };
@@ -126,6 +127,13 @@ export function OfficialReports({ initialTournament, tournaments, registrations,
               className="flex items-center gap-2 rounded-lg role-primary-bg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
               <Download className="size-4" /> Download CSV ({exports[exportType].length - 1} rows)
             </button>
+            {onPublish && <button type="button" disabled={exports[exportType].length < 2} onClick={() => {
+              const scope = ["reports", filters.tournament || "all", filters.from || "all", filters.to || "all", filters.division || "all"].join(":");
+              onPublish(scope, { report, filters, reportType: exportType, publishedAt: new Date().toISOString() });
+              setNotice("Report snapshot published for authorized viewers.");
+            }} className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-zinc-700 hover:bg-gray-50 disabled:opacity-50">
+              Publish report snapshot
+            </button>}
           </div>
           {exports[exportType].length < 2 && <p className="text-sm text-zinc-500">No matching records to download for this report.</p>}
           {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}

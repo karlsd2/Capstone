@@ -22,6 +22,8 @@ import { createTournamentApi, listTournamentsApi, updateTournamentApi } from "./
 import { listPublishedCompetitionArtifactsApi } from "./lib/apiCompetition"
 import { publishedScheduleKey, readScheduleData } from "./lib/matchSchedule"
 import { resultsPublicationKey } from "./lib/publishedResults"
+import { rankingsKey } from "./lib/publishedRankings"
+import { medalTalliesKey, reportsKey } from "./lib/competitionStorage"
 import type { Tournament } from "./components/TournamentDialog"
 
 type ViewMode = UserRole | "login" | "guest" | "athlete-register" | "coach-apply" | "coach-status" | "workspaces"
@@ -66,15 +68,29 @@ export default function App() {
       if (!mounted || !artifacts.length) return
       const schedules = readScheduleData<Record<string, unknown>>(publishedScheduleKey)
       const results = readScheduleData<Record<string, unknown>>(resultsPublicationKey)
+      const medals = readScheduleData<Record<string, unknown>>(medalTalliesKey)
+      const reports = readScheduleData<Record<string, unknown>>(reportsKey)
       let changed = false
       for (const artifact of artifacts) {
         const payload = artifact.payload as Record<string, unknown>
         if (artifact.kind === "SCHEDULE_PUBLICATION" && payload.schedule) {
-          schedules[artifact.tournamentId] = payload.schedule as Record<string, unknown>
+          schedules[artifact.scopeKey] = payload.schedule as Record<string, unknown>
           changed = true
         }
         if (artifact.kind === "RESULT_PUBLICATION" && payload.publication) {
-          results[artifact.tournamentId] = payload.publication as Record<string, unknown>
+          results[artifact.scopeKey] = payload.publication as Record<string, unknown>
+          changed = true
+        }
+        if (artifact.kind === "RANKING_PUBLICATION" && payload.snapshot) {
+          localStorage.setItem(rankingsKey, JSON.stringify(payload.snapshot))
+          changed = true
+        }
+        if (artifact.kind === "MEDAL_PUBLICATION" && payload.snapshot) {
+          medals[artifact.scopeKey] = payload.snapshot as Record<string, unknown>
+          changed = true
+        }
+        if (artifact.kind === "REPORT_PUBLICATION" && payload.report) {
+          reports[artifact.scopeKey] = payload
           changed = true
         }
       }
@@ -82,6 +98,8 @@ export default function App() {
       try {
         localStorage.setItem(publishedScheduleKey, JSON.stringify(schedules))
         localStorage.setItem(resultsPublicationKey, JSON.stringify(results))
+        localStorage.setItem(medalTalliesKey, JSON.stringify(medals))
+        localStorage.setItem(reportsKey, JSON.stringify(reports))
       } catch { /* Keep the public API snapshot in memory on storage errors. */ }
       tick(value => value + 1)
     }).catch(() => { /* Keep the browser publication preview when the API is unavailable. */ })
