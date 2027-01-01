@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient, TournamentStatus } from "@prisma/client"
+import { pagination, type Pagination } from "../http/pagination.js"
 
 type Database = PrismaClient | Prisma.TransactionClient
 
@@ -145,9 +146,23 @@ async function saveDivisions(tx: Prisma.TransactionClient, tournamentId: string,
   }
 }
 
-export async function listTournaments(prisma: Database) {
-  const tournaments = await prisma.tournament.findMany({ include: tournamentInclude, orderBy: [{ date: "asc" }, { name: "asc" }] })
-  return tournaments.map(serializeTournament)
+export async function listTournaments(prisma: Database, options: Pagination & { status?: string; search?: string }) {
+  const search = options.search?.trim()
+  const statuses = ["UPCOMING", "REGISTRATION_OPEN", "REGISTRATION_CLOSED", "ONGOING", "COMPLETED", "CANCELLED"] as const
+  const status = options.status && statuses.includes(options.status as typeof statuses[number]) ? options.status as typeof statuses[number] : undefined
+  const where: Prisma.TournamentWhereInput = {
+    status,
+    OR: search ? [
+      { name: { contains: search, mode: "insensitive" } },
+      { venue: { contains: search, mode: "insensitive" } },
+      { organizer: { contains: search, mode: "insensitive" } },
+    ] : undefined,
+  }
+  const [total, tournaments] = await Promise.all([
+    prisma.tournament.count({ where }),
+    prisma.tournament.findMany({ where, include: tournamentInclude, orderBy: [{ date: "asc" }, { name: "asc" }], skip: options.skip, take: options.pageSize }),
+  ])
+  return { items: tournaments.map(serializeTournament), pagination: pagination(options.page, options.pageSize, total) }
 }
 
 export async function getTournament(prisma: Database, id: string) {

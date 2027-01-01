@@ -1,5 +1,6 @@
 import argon2 from "argon2"
 import type { Prisma, PrismaClient } from "@prisma/client"
+import { pagination, type Pagination } from "../http/pagination.js"
 
 export type ApiApplicationStatus = "Pending Verification" | "Under Review" | "Requires Correction" | "Approved" | "Rejected"
 export type ApiDesignation = "Head Coach" | "Assistant Coach"
@@ -109,9 +110,20 @@ const teamInclude = {
   athleteMemberships: { where: { status: "ACTIVE" as const }, select: { id: true, status: true } },
 } satisfies Prisma.TeamInclude
 
-export async function listTeams(prisma: Database) {
-  const teams = await prisma.team.findMany({ include: teamInclude, orderBy: { name: "asc" } })
-  return teams.map(serializeTeam)
+export async function listTeams(prisma: Database, options: Pagination & { search?: string }) {
+  const search = options.search?.trim()
+  const where: Prisma.TeamWhereInput = search ? {
+    OR: [
+      { name: { contains: search, mode: "insensitive" } },
+      { location: { contains: search, mode: "insensitive" } },
+      { memberships: { some: { account: { fullName: { contains: search, mode: "insensitive" } }, status: "ACTIVE" } } },
+    ],
+  } : {}
+  const [total, teams] = await Promise.all([
+    prisma.team.count({ where }),
+    prisma.team.findMany({ where, include: teamInclude, orderBy: { name: "asc" }, skip: options.skip, take: options.pageSize }),
+  ])
+  return { items: teams.map(serializeTeam), pagination: pagination(options.page, options.pageSize, total) }
 }
 
 export async function getTeam(prisma: Database, id: number) {
@@ -259,9 +271,24 @@ export async function resubmitApplication(prisma: PrismaClient, id: string, inpu
   })
 }
 
-export async function listApplications(prisma: Database) {
-  const applications = await prisma.coachApplication.findMany({ include: { history: { orderBy: { createdAt: "asc" } } }, orderBy: { submittedAt: "desc" } })
-  return applications.map(serializeApplication)
+export async function listApplications(prisma: Database, options: Pagination & { status?: string; search?: string }) {
+  const search = options.search?.trim()
+  const statuses = ["PENDING_VERIFICATION", "UNDER_REVIEW", "REQUIRES_CORRECTION", "APPROVED", "REJECTED"] as const
+  const status = options.status && statuses.includes(options.status as typeof statuses[number]) ? options.status as typeof statuses[number] : undefined
+  const where: Prisma.CoachApplicationWhereInput = {
+    status,
+    OR: search ? [
+      { fullName: { contains: search, mode: "insensitive" } },
+      { email: { contains: search, mode: "insensitive" } },
+      { reference: { contains: search, mode: "insensitive" } },
+      { teamName: { contains: search, mode: "insensitive" } },
+    ] : undefined,
+  }
+  const [total, applications] = await Promise.all([
+    prisma.coachApplication.count({ where }),
+    prisma.coachApplication.findMany({ where, include: { history: { orderBy: { createdAt: "asc" } } }, orderBy: { submittedAt: "desc" }, skip: options.skip, take: options.pageSize }),
+  ])
+  return { items: applications.map(serializeApplication), pagination: pagination(options.page, options.pageSize, total) }
 }
 
 export async function decideApplication(prisma: PrismaClient, id: string, input: { status: DecisionStatus; remarks?: string }, actor: string) {

@@ -4,6 +4,7 @@ import { requireAuthentication, requireRole } from "../auth/roleAccess.js"
 import { getPrismaClient } from "../lib/prisma.js"
 import { createApplication, createTeam, decideApplication, getApplicationStatus, getTeam, listApplications, listTeams, resubmitApplication, serializeTeam, updateTeam, type ApiDesignation, type ApiTeamType, type DecisionStatus } from "../coach/coachService.js"
 import { createNotification, recordActivity } from "../notifications/notificationService.js"
+import { readPagination } from "../http/pagination.js"
 
 const documentSchema = z.object({ name: z.string().trim().min(1).max(255), size: z.number().int().positive().max(5 * 1024 * 1024), type: z.string().trim().min(1).max(120) })
 const applicationSchema = z.object({
@@ -21,11 +22,13 @@ const teamSchema = z.object({ name: z.string().trim().min(2).max(100), location:
 
 export const coachRouter = Router()
 
-coachRouter.get("/teams", async (_request, response, next) => {
+coachRouter.get("/teams", async (request, response, next) => {
   try {
     const prisma = getPrismaClient()
     if (!prisma) return response.status(503).json({ error: "Database is not configured" })
-    response.json({ teams: await listTeams(prisma) })
+    const page = readPagination(request.query as Record<string, unknown>)
+    const result = await listTeams(prisma, { ...page, search: typeof request.query.search === "string" ? request.query.search : undefined })
+    response.json({ teams: result.items, pagination: result.pagination })
   } catch (error) { next(error) }
 })
 
@@ -126,11 +129,17 @@ coachRouter.patch("/coach-applications/:id/resubmit", async (request, response, 
   }
 })
 
-coachRouter.get("/coach-applications", requireRole("OFFICIAL", "SYSTEM_ADMIN"), async (_request, response, next) => {
+coachRouter.get("/coach-applications", requireRole("OFFICIAL", "SYSTEM_ADMIN"), async (request, response, next) => {
   try {
     const prisma = getPrismaClient()
     if (!prisma) return response.status(503).json({ error: "Database is not configured" })
-    response.json({ applications: await listApplications(prisma) })
+    const page = readPagination(request.query as Record<string, unknown>)
+    const result = await listApplications(prisma, {
+      ...page,
+      status: typeof request.query.status === "string" ? request.query.status : undefined,
+      search: typeof request.query.search === "string" ? request.query.search : undefined,
+    })
+    response.json({ applications: result.items, pagination: result.pagination })
   } catch (error) { next(error) }
 })
 

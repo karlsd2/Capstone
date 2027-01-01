@@ -1,6 +1,6 @@
-# TaekFlow API foundation (Phases 1–8)
+# TaekFlow API foundation (Phases 1–11)
 
-This folder contains the Phase 1–5 Express API foundation. It provides a health endpoint, Prisma configuration, account and role persistence, Argon2id password hashing, PostgreSQL-backed Express Sessions, coach applications, teams, team memberships, athlete profiles, athlete team requests, and Head Coach roster decisions.
+This folder contains the Phase 1–11 Express API foundation. It provides health checks, Prisma configuration, account and role persistence, Argon2id password hashing, PostgreSQL-backed Express Sessions, coach applications, teams, athlete profiles and memberships, tournament registration, competition artifacts, notifications, activity logs, and paginated list APIs.
 
 ## Run locally
 
@@ -90,3 +90,9 @@ The API stores the existing frontend domain objects as JSON snapshots. This keep
 - `GET /api/activity-logs` (System Administrator or Tournament Official; supports `category`, `query`, and `limit`)
 
 Notification ownership is enforced by the authenticated session. Activity records capture authentication, coach verification, and competition publication changes without storing passwords or uploaded documents. The administration activity page uses the API records when an administrator session is available and retains its browser-preview fallback for offline demonstrations.
+
+## Phase 11 pagination and server-side filtering
+
+Paginated list endpoints accept `page` and `pageSize` query parameters. Supported page sizes are `10`, `20`, and `50`; invalid or missing values use page 1 and 20 records. Responses preserve the existing array property and add a `pagination` object containing `page`, `pageSize`, `total`, `totalPages`, `hasPrevious`, and `hasNext`.
+
+Pagination is available on `GET /api/teams`, `GET /api/tournaments`, `GET /api/coach-applications`, all registration list endpoints, `GET /api/notifications`, and `GET /api/activity-logs`. Teams, tournaments, coach applications, and registrations also support server-side search/status filters where applicable. Queries use database `count`, `skip`, and `take` operations so the API does not load the complete collection before slicing it.

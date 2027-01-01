@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient, TournamentRegistrationStatus } from "@prisma/client"
 import { assertTournamentRegistrationOpen } from "../tournament/tournamentService.js"
+import { pagination, type Pagination } from "../http/pagination.js"
 
 type Database = PrismaClient | Prisma.TransactionClient
 
@@ -153,39 +154,49 @@ export async function createTournamentRegistration(prisma: PrismaClient, coachAc
   })
 }
 
-export async function listTeamRegistrations(prisma: Database, coachAccountId: string, teamId: number) {
+export async function listTeamRegistrations(prisma: Database, coachAccountId: string, teamId: number, options: Pagination) {
   const membership = await prisma.teamMembership.findFirst({
     where: { teamId, accountId: coachAccountId, status: "ACTIVE", designation: { in: ["HEAD_COACH", "ASSISTANT_COACH"] } },
   })
   if (!membership) throw new Error("You are not assigned to this team")
-  const registrations = await prisma.tournamentRegistration.findMany({ where: { teamId }, include: registrationInclude, orderBy: { submittedAt: "desc" } })
-  return registrations.map(serializeRegistration)
+  const where = { teamId }
+  const [total, registrations] = await Promise.all([
+    prisma.tournamentRegistration.count({ where }),
+    prisma.tournamentRegistration.findMany({ where, include: registrationInclude, orderBy: { submittedAt: "desc" }, skip: options.skip, take: options.pageSize }),
+  ])
+  return { items: registrations.map(serializeRegistration), pagination: pagination(options.page, options.pageSize, total) }
 }
 
-export async function listOfficialRegistrations(prisma: Database, filters: { tournamentId?: string; status?: string; search?: string }) {
+export async function listOfficialRegistrations(prisma: Database, filters: { tournamentId?: string; status?: string; search?: string }, options: Pagination) {
   const status = filters.status && ["APPROVED", "REMOVED"].includes(filters.status.toUpperCase())
     ? filters.status.toUpperCase() as TournamentRegistrationStatus : undefined
   const search = filters.search?.trim()
-  const registrations = await prisma.tournamentRegistration.findMany({
-    where: {
-      tournamentId: filters.tournamentId || undefined,
-      status,
-      OR: search ? [
-        { athleteName: { contains: search, mode: "insensitive" } },
-        { teamName: { contains: search, mode: "insensitive" } },
-        { tournamentName: { contains: search, mode: "insensitive" } },
-        { division: { contains: search, mode: "insensitive" } },
-      ] : undefined,
-    },
-    include: registrationInclude,
-    orderBy: { submittedAt: "desc" },
-  })
-  return registrations.map(serializeRegistration)
+  const where: Prisma.TournamentRegistrationWhereInput = {
+    tournamentId: filters.tournamentId || undefined,
+    status,
+    OR: search ? [
+      { athleteName: { contains: search, mode: "insensitive" } },
+      { teamName: { contains: search, mode: "insensitive" } },
+      { tournamentName: { contains: search, mode: "insensitive" } },
+      { division: { contains: search, mode: "insensitive" } },
+    ] : undefined,
+  }
+  const [total, registrations] = await Promise.all([
+    prisma.tournamentRegistration.count({ where }),
+    prisma.tournamentRegistration.findMany({
+      where, include: registrationInclude, orderBy: { submittedAt: "desc" }, skip: options.skip, take: options.pageSize,
+    }),
+  ])
+  return { items: registrations.map(serializeRegistration), pagination: pagination(options.page, options.pageSize, total) }
 }
 
-export async function listAthleteRegistrations(prisma: Database, athleteAccountId: string) {
-  const registrations = await prisma.tournamentRegistration.findMany({ where: { athleteAccountId }, include: registrationInclude, orderBy: { submittedAt: "desc" } })
-  return registrations.map(serializeRegistration)
+export async function listAthleteRegistrations(prisma: Database, athleteAccountId: string, options: Pagination) {
+  const where = { athleteAccountId }
+  const [total, registrations] = await Promise.all([
+    prisma.tournamentRegistration.count({ where }),
+    prisma.tournamentRegistration.findMany({ where, include: registrationInclude, orderBy: { submittedAt: "desc" }, skip: options.skip, take: options.pageSize }),
+  ])
+  return { items: registrations.map(serializeRegistration), pagination: pagination(options.page, options.pageSize, total) }
 }
 
 export async function removeTournamentRegistration(prisma: PrismaClient, officialAccountId: string, registrationId: string, reason: string) {
