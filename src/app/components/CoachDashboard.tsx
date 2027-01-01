@@ -26,6 +26,7 @@ import { RoleSwitcher } from "./RoleSwitcher";
 import { Brand, MobileBrand } from "./Brand";
 import { UserGuide } from "./UserGuide";
 import { CoachAvatar } from "./CoachAvatar";
+import { listNotificationsApi, markNotificationReadApi, type ApiNotification } from "../lib/apiNotifications";
 import { EventCalendar, EventCalendarPreview } from "./EventCalendar";
 import type { AuthUser, UserRole } from "./LoginPage";
 import { readAthleteProfile, reviewAthleteBeltClaim } from "../lib/athleteProfiles";
@@ -1100,6 +1101,8 @@ export function CoachDashboard({ teams, onSaveTeam, user, onLogout, onRoleSwitch
   const [apiRequestRefresh, setApiRequestRefresh] = useState(0);
   const [remoteJoinRequests, setRemoteJoinRequests] = useState<ApiAthleteJoinRequest[]>([]);
   const apiHeadCoach = Boolean(user.apiRoles?.includes("HEAD_COACH"));
+  const apiCoach = Boolean(user.apiRoles?.some(role => role === "HEAD_COACH" || role === "ASSISTANT_COACH"));
+  const [remoteNotifications, setRemoteNotifications] = useState<ApiNotification[]>([]);
   useEffect(() => {
     const refresh = () => refreshRequests(value => value + 1);
     window.addEventListener("storage", refresh);
@@ -1131,6 +1134,15 @@ export function CoachDashboard({ teams, onSaveTeam, user, onLogout, onRoleSwitch
     });
     return () => { mounted = false; };
   }, [apiHeadCoach, designation, activeTeam?.id, apiRequestRefresh]);
+  useEffect(() => {
+    if (!apiCoach) {
+      setRemoteNotifications([]);
+      return;
+    }
+    let mounted = true;
+    listNotificationsApi().then(items => { if (mounted) setRemoteNotifications(items); }).catch(() => { if (mounted) setRemoteNotifications([]); });
+    return () => { mounted = false; };
+  }, [apiCoach, email, apiRequestRefresh]);
   const localRequests = designation ? requestsForTeam(activeTeam.id).map(request =>
     request.athleteEmail && !readAthletePreferences(request.athleteEmail).discoverable
       ? { ...request, age: null, category: "", gender: "" } : request
@@ -1144,7 +1156,7 @@ export function CoachDashboard({ teams, onSaveTeam, user, onLogout, onRoleSwitch
   const requests = [...requestMap.values()];
   const pendingCount = requests.filter((r) => r.status === "Pending").length;
   const preferences = readCoachSettings(email);
-  const notifications = coachNotifications(application, assignedTeam, tournaments).filter(item => {
+  const localNotifications = coachNotifications(application, assignedTeam, tournaments).filter(item => {
     switch (item.view) {
       case "join-requests": return preferences.joinRequests;
       case "schedules": return preferences.scheduleUpdates;
@@ -1154,12 +1166,21 @@ export function CoachDashboard({ teams, onSaveTeam, user, onLogout, onRoleSwitch
       default: return true;
     }
   });
-  const readIds = new Set(readCoachNotificationIds(email));
+  const remoteMapped: CoachNotification[] = remoteNotifications.map(item => ({
+    id: `api:${item.id}`,
+    title: item.title,
+    detail: item.message,
+    date: item.createdAt,
+    view: item.link?.includes("promotion") ? "promotions" : item.link?.includes("schedule") ? "schedules" : item.link?.includes("registration") ? "registrations" : item.link?.includes("result") ? "results" : item.link?.includes("ranking") ? "rankings" : item.link?.includes("join") ? "join-requests" : "coach-profile",
+  }));
+  const notifications = [...remoteMapped, ...localNotifications];
+  const readIds = new Set([...readCoachNotificationIds(email), ...remoteNotifications.filter(item => item.read).map(item => `api:${item.id}`)]);
   const unreadCount = notifications.filter(item => !readIds.has(item.id)).length;
 
   function markRead(ids: string[]) {
     try {
       markCoachNotificationsRead(email, ids);
+      ids.filter(id => id.startsWith("api:")).forEach(id => { void markNotificationReadApi(id.slice(4)); });
       refreshRequests(value => value + 1);
       return true;
     } catch {

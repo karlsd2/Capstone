@@ -81,3 +81,12 @@ Authenticated pages use the API catalog when available. The existing browser cat
 - `GET /api/competition-artifacts/:tournamentId` (published artifacts for one tournament)
 
 The API stores the existing frontend domain objects as JSON snapshots. This keeps the current bracket generation, schedule validation, scoring, ranking, medal, and report calculations shared by the UI while making official publications durable. Drafts, draw settings, unpublished result books, and report snapshots remain restricted to Official/System Administrator workspaces. The frontend hydrates local storage from the API when authenticated or visiting the public site and falls back to the browser preview when the API is unavailable.
+
+## Phase 10 notifications and audit endpoints
+
+- `GET /api/notifications` and `GET /api/notifications?unreadOnly=true` (current signed-in account)
+- `PATCH /api/notifications/:id/read` (mark one notification read)
+- `POST /api/notifications/read-all` (mark all current-account notifications read)
+- `GET /api/activity-logs` (System Administrator or Tournament Official; supports `category`, `query`, and `limit`)
+
+Notification ownership is enforced by the authenticated session. Activity records capture authentication, coach verification, and competition publication changes without storing passwords or uploaded documents. The administration activity page uses the API records when an administrator session is available and retains its browser-preview fallback for offline demonstrations.

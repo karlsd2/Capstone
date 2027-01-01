@@ -56,6 +56,7 @@ import { OfficialAvatar } from "./OfficialAvatar"
 import { readOfficialProfile, removeOfficialProfileAvatar, saveOfficialProfileAvatar } from "../lib/officialProfiles"
 import { listOfficialRegistrationsApi, removeTournamentRegistrationApi } from "../lib/apiRegistrations"
 import { listCompetitionArtifactsApi, saveCompetitionArtifactApi, saveScopedCompetitionArtifactApi, deleteCompetitionArtifactApi } from "../lib/apiCompetition"
+import { listNotificationsApi, markAllNotificationsReadApi, markNotificationReadApi, type ApiNotification } from "../lib/apiNotifications"
 import { medalTalliesKey, reportsKey } from "../lib/competitionStorage"
 import type { AuthUser, UserRole } from "./LoginPage"
 import { teamCoaches, isPendingCoach, type CoachApplication } from "../lib/coachApplications"
@@ -1361,6 +1362,7 @@ export function OfficialDashboard({
   ].map(team => team.trim().toLowerCase()))
 
   const [readByOfficial, setReadByOfficial] = useState(() => readScheduleData<string[]>(alertReadKey))
+  const [remoteNotifications, setRemoteNotifications] = useState<ApiNotification[]>([])
   useEffect(() => {
     if (!apiRegistrationsEnabled) return
     let mounted = true
@@ -1371,6 +1373,15 @@ export function OfficialDashboard({
     })
     return () => { mounted = false }
   }, [apiRegistrationsEnabled, user.email])
+  useEffect(() => {
+    if (!apiCompetitionEnabled) {
+      setRemoteNotifications([])
+      return
+    }
+    let mounted = true
+    listNotificationsApi().then(items => { if (mounted) setRemoteNotifications(items) }).catch(() => { if (mounted) setRemoteNotifications([]) })
+    return () => { mounted = false }
+  }, [apiCompetitionEnabled, user.email])
   useEffect(() => {
     if (!apiCompetitionEnabled) return
     let mounted = true
@@ -1432,7 +1443,7 @@ export function OfficialDashboard({
   }, [apiRegistrationsEnabled])
   const readAlerts = readByOfficial[email] ?? []
   const preferences = readOfficialSettings()
-  const alerts: OfficialAlert[] = [
+  const localAlerts: OfficialAlert[] = [
     ...applications.filter(item => preferences.coachAlerts && isPendingCoach(item) && item.status !== "Requires Correction").map((item): OfficialAlert => ({
       id: JSON.stringify(["coach", item.id, item.updatedAt]), title: "Coach application awaiting review",
       detail: item.teamName, destination: "coaches",
@@ -1458,13 +1469,23 @@ export function OfficialDashboard({
       }] : []
     }),
   ]
-  const unreadAlerts = alerts.filter((item) => !readAlerts.includes(item.id)).length
+  const remoteAlerts: OfficialAlert[] = remoteNotifications.map(item => ({
+    id: `api:${item.id}`,
+    title: item.title,
+    detail: item.message,
+    destination: item.link?.includes("coach") ? "coaches" : item.link?.includes("registration") ? "registrations" : item.link?.includes("promotion") ? "promotions" : item.link?.includes("calendar") ? "calendar" : "overview",
+  }))
+  const alerts = [...remoteAlerts, ...localAlerts]
+  const readAlertIds = new Set([...readAlerts, ...remoteNotifications.filter(item => item.read).map(item => `api:${item.id}`)])
+  const unreadAlerts = alerts.filter((item) => !readAlertIds.has(item.id)).length
 
   function markAlertsRead(ids: string[]) {
     const latest = readScheduleData<string[]>(alertReadKey)
     const next = { ...latest, [email]: [...new Set([...(latest[email] ?? []), ...readAlerts, ...ids])] }
     setReadByOfficial(next)
     try { localStorage.setItem(alertReadKey, JSON.stringify(next)) } catch { /* Keep reads in the current session. */ }
+    ids.filter(id => id.startsWith("api:")).forEach(id => { void markNotificationReadApi(id.slice(4)) })
+    if (remoteNotifications.length && ids.length >= alerts.length) void markAllNotificationsReadApi()
   }
 
   const badgeCount: Partial<Record<ViewId, number>> = {

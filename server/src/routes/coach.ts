@@ -3,6 +3,7 @@ import { z } from "zod"
 import { requireAuthentication, requireRole } from "../auth/roleAccess.js"
 import { getPrismaClient } from "../lib/prisma.js"
 import { createApplication, createTeam, decideApplication, getApplicationStatus, getTeam, listApplications, listTeams, resubmitApplication, serializeTeam, updateTeam, type ApiDesignation, type ApiTeamType, type DecisionStatus } from "../coach/coachService.js"
+import { createNotification, recordActivity } from "../notifications/notificationService.js"
 
 const documentSchema = z.object({ name: z.string().trim().min(1).max(255), size: z.number().int().positive().max(5 * 1024 * 1024), type: z.string().trim().min(1).max(120) })
 const applicationSchema = z.object({
@@ -141,6 +142,25 @@ coachRouter.patch("/coach-applications/:id/decision", requireRole("OFFICIAL", "S
     if (!actorAccount) return response.status(401).json({ error: "Authenticated account not found" })
     const input = decisionSchema.parse(request.body)
     const result = await decideApplication(prisma, String(request.params.id), input as { status: DecisionStatus; remarks?: string }, actorAccount.fullName)
+    await recordActivity(prisma, {
+      actorAccountId: request.session.accountId as string,
+      actorName: actorAccount.fullName,
+      action: `${input.status} coach application`,
+      category: "coach_verification",
+      targetType: "coach_application",
+      targetId: String(request.params.id),
+      targetLabel: result.application.fullName,
+      details: input.remarks?.trim() || result.teamAction || undefined,
+    })
+    if (result.application.accountId) {
+      await createNotification(prisma, {
+        accountId: result.application.accountId,
+        title: `Coach application ${input.status.toLowerCase()}`,
+        message: result.application.notification || `Your coach application is now ${input.status.toLowerCase()}.`,
+        category: "coach_verification",
+        link: "/coach-status",
+      })
+    }
     response.json(result)
   } catch (error) {
     if (error instanceof Error && /(already|exists|selected|suspended|no longer|not found)/i.test(error.message)) return response.status(409).json({ error: error.message })

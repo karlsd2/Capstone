@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { CoachVerificationView } from "./CoachVerificationView"
 import { Paginated } from "./Paginated";
 import { ArrowRight, ClipboardCheck, History, LayoutDashboard, Menu, ShieldCheck, Users } from "lucide-react"
@@ -10,6 +10,7 @@ import { Brand, MobileBrand } from "./Brand"
 import { UserGuide } from "./UserGuide"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet"
+import { listActivityLogsApi, type ApiActivityLog } from "../lib/apiNotifications"
 
 const pages = {
   Dashboard: LayoutDashboard,
@@ -27,6 +28,7 @@ type Props = {
   user: AuthUser
   onLogout: () => void
   onRoleSwitch: (role: UserRole) => void
+  apiEnabled?: boolean
 }
 
 const field = "min-h-11 w-full rounded-xl border border-zinc-300 bg-white px-3 text-sm text-zinc-900 focus:ring-2 focus:ring-purple-500"
@@ -114,7 +116,7 @@ function AccessDialog({ account, actor, teams, close }: {
   </Dialog>
 }
 
-export function AdminDashboard({ teams, applications, setApplications, onSaveTeam, user, onLogout, onRoleSwitch }: Props) {
+export function AdminDashboard({ teams, applications, setApplications, onSaveTeam, user, onLogout, onRoleSwitch, apiEnabled = false }: Props) {
   const [review, setReview] = useState<CoachApplication>()
   const [page, setPage] = useState<Page>("Dashboard")
   const [open, setOpen] = useState(false)
@@ -123,6 +125,11 @@ export function AdminDashboard({ teams, applications, setApplications, onSaveTea
   const [filter, setFilter] = useState("")
   const [role, setRole] = useState("")
   const [notice, notify] = useState("")
+  const [remoteActivity, setRemoteActivity] = useState<ApiActivityLog[]>([])
+  useEffect(() => {
+    if (!apiEnabled) return
+    listActivityLogsApi({ limit: 200 }).then(setRemoteActivity).catch(() => setRemoteActivity([]))
+  }, [apiEnabled, page])
   const changes = readChanges()
   const accounts = listAccounts(teams, applications, changes)
   const waiting = (app: CoachApplication) => ["Pending Verification", "Under Review"].includes(app.status)
@@ -131,11 +138,18 @@ export function AdminDashboard({ teams, applications, setApplications, onSaveTea
     matches([a.name, a.email, roles(a)]))
   const requests = applications.filter(app => (!filter || (filter === "Awaiting review" ? waiting(app) : app.status === filter)) &&
     matches([app.fullName, app.email, app.reference, app.teamName]))
-  const activity = (filter === "Coach verification" ? readCoachActivities().map(item => ({
+  const localActivity = (filter === "Coach verification" ? readCoachActivities().map(item => ({
     ...item, reason: item.status,
   })) : changes.map(item => ({
     ...item, timestamp: new Date(item.timestamp).toLocaleString("en-PH"), target: item.email,
   }))).filter(item => matches([item.action, item.target, item.actor, item.reason]))
+  const activity = (remoteActivity.length ? remoteActivity.filter(item => filter === "Coach verification" ? item.category === "coach_verification" : item.category !== "coach_verification").map(item => ({
+    action: item.action,
+    target: item.targetLabel ?? item.targetType ?? "System",
+    actor: item.actorName,
+    reason: item.details ?? item.category,
+    timestamp: new Date(item.createdAt).toLocaleString("en-PH"),
+  })) : localActivity).filter(item => matches([item.action, item.target, item.actor, item.reason]))
   const metrics: [string, number, Page, string][] = [
     ["All accounts", accounts.length, "Accounts", ""],
     ["Active accounts", accounts.filter(a => status(a) === "Active").length, "Accounts", "Active"],

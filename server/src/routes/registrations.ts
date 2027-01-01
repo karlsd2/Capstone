@@ -3,6 +3,7 @@ import { z } from "zod"
 import { requireRole } from "../auth/roleAccess.js"
 import { getPrismaClient } from "../lib/prisma.js"
 import { createTournamentRegistration, listAthleteRegistrations, listOfficialRegistrations, listTeamRegistrations, removeTournamentRegistration } from "../registration/registrationService.js"
+import { createNotification, recordActivity } from "../notifications/notificationService.js"
 
 const registrationSchema = z.object({
   tournamentId: z.string().trim().min(1).max(120),
@@ -50,7 +51,11 @@ registrationRouter.post("/tournaments/:id/registrations", requireRole("HEAD_COAC
     const prisma = database(response)
     if (!prisma) return
     const input = registrationSchema.parse({ ...request.body, tournamentId: String(request.params.id) })
-    response.status(201).json({ registration: await createTournamentRegistration(prisma, request.session.accountId as string, input) })
+    const registration = await createTournamentRegistration(prisma, request.session.accountId as string, input)
+    const actor = await prisma.userAccount.findUnique({ where: { id: request.session.accountId as string }, select: { fullName: true } })
+    await recordActivity(prisma, { actorAccountId: request.session.accountId as string, actorName: actor?.fullName ?? "Coach", action: "Registered athlete for tournament", category: "competition", targetType: "tournament_registration", targetId: registration.id, targetLabel: registration.athleteName, details: `${registration.tournamentName} · ${registration.division}` })
+    await createNotification(prisma, { accountId: registration.athleteAccountId, title: "Competition registration submitted", message: `${registration.tournamentName} · ${registration.division}`, category: "competition", link: "/registrations" })
+    response.status(201).json({ registration })
   } catch (error) { handleError(error, response, next) }
 })
 
@@ -89,6 +94,13 @@ registrationRouter.patch("/registrations/:id/remove", requireRole("OFFICIAL", "S
     const prisma = database(response)
     if (!prisma) return
     const input = removalSchema.parse(request.body)
-    response.json({ registration: await removeTournamentRegistration(prisma, request.session.accountId as string, String(request.params.id), input.reason) })
+    const registration = await removeTournamentRegistration(prisma, request.session.accountId as string, String(request.params.id), input.reason)
+    const actor = await prisma.userAccount.findUnique({ where: { id: request.session.accountId as string }, select: { fullName: true } })
+    await recordActivity(prisma, { actorAccountId: request.session.accountId as string, actorName: actor?.fullName ?? "Tournament official", action: "Removed athlete registration", category: "competition", targetType: "tournament_registration", targetId: registration.id, targetLabel: registration.athleteName, details: input.reason })
+    await Promise.all([
+      createNotification(prisma, { accountId: registration.athleteAccountId, title: "Registration removed by official", message: input.reason, category: "competition", link: "/registrations" }),
+      createNotification(prisma, { accountId: registration.coachAccountId, title: "Athlete registration needs correction", message: `${registration.athleteName} · ${input.reason}`, category: "competition", link: "/registrations" }),
+    ])
+    response.json({ registration })
   } catch (error) { handleError(error, response, next) }
 })

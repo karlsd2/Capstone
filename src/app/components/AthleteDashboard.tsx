@@ -17,6 +17,7 @@ import { dateFromKey, dateKey } from "../lib/tournamentCalendar";
 import { athleteStandings, readPublishedRankings } from "../lib/publishedRankings";
 import { teamPublishedResults } from "../lib/publishedResults";
 import { createAthleteJoinRequestApi, getAthleteWorkspaceApi, toRosterJoinRequest, updateAthleteProfileApi, withdrawAthleteJoinRequestApi, type ApiAthleteJoinRequest } from "../lib/apiAthlete";
+import { listNotificationsApi, markAllNotificationsReadApi, type ApiNotification } from "../lib/apiNotifications";
 import { createContext, useContext, useEffect, useState } from "react";
 import {
   LayoutDashboard, User, Users, Search, ClipboardList,
@@ -1110,6 +1111,7 @@ export function AthleteDashboard({ teams, user, onLogout, onRoleSwitch }: Athlet
   const apiEnabled = Boolean(user.apiRoles?.includes("ATHLETE"));
   const email = user.email.trim().toLowerCase();
   const [remoteRequests, setRemoteRequests] = useState<ApiAthleteJoinRequest[]>([]);
+  const [remoteNotifications, setRemoteNotifications] = useState<ApiNotification[]>([]);
   useEffect(() => {
     if (!apiEnabled) {
       setRemoteRequests([]);
@@ -1135,6 +1137,15 @@ export function AthleteDashboard({ teams, user, onLogout, onRoleSwitch }: Athlet
     }).catch(() => {
       if (mounted) setRemoteRequests([]);
     });
+    return () => { mounted = false; };
+  }, [apiEnabled, email, apiRefresh]);
+  useEffect(() => {
+    if (!apiEnabled) {
+      setRemoteNotifications([]);
+      return;
+    }
+    let mounted = true;
+    listNotificationsApi().then(items => { if (mounted) setRemoteNotifications(items); }).catch(() => { if (mounted) setRemoteNotifications([]); });
     return () => { mounted = false; };
   }, [apiEnabled, email, apiRefresh]);
   useEffect(() => {
@@ -1174,14 +1185,20 @@ export function AthleteDashboard({ teams, user, onLogout, onRoleSwitch }: Athlet
   const competitionView = view === "event-calendar" || view === "belt-progress" || view === "rankings";
   const currentView = competitionView && !membership ? "dashboard" : view;
   const preferences = readAthletePreferences(email);
-  const notifications: AthleteNotification[] = preferences.joinRequests ? requests.map(request => {
+  const notifications: AthleteNotification[] = remoteNotifications.map(item => ({
+    id: `api:${item.id}`,
+    title: item.title,
+    message: item.message,
+    read: item.read,
+  }));
+  if (preferences.joinRequests) requests.forEach(request => {
     const id = `${email}:${request.id}:${request.status}`;
-    return {
+    notifications.push({
       id, title: `Join request ${request.status.toLowerCase()}`,
       message: `${request.team} · Requested ${request.requestDate}`,
       read: readNotifications.has(id),
-    };
-  }) : [];
+    });
+  });
   function addUpdate(id: string, title: string, message: string) {
     notifications.push({ id, title, message, read: readNotifications.has(id) });
   }
@@ -1210,6 +1227,7 @@ export function AthleteDashboard({ teams, user, onLogout, onRoleSwitch }: Athlet
     try {
       notifications.forEach(item => readNotifications.add(item.id));
       localStorage.setItem(readKey, JSON.stringify([...readNotifications]));
+      if (remoteNotifications.length) void markAllNotificationsReadApi();
       setReadError("");
       refreshRequests(value => value + 1);
     } catch {
