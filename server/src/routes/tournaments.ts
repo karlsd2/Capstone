@@ -3,6 +3,7 @@ import { z } from "zod"
 import { requireRole } from "../auth/roleAccess.js"
 import { getPrismaClient } from "../lib/prisma.js"
 import { createTournament, getTournament, listTournaments, updateTournament, type TournamentInput } from "../tournament/tournamentService.js"
+import { readPagination } from "../http/pagination.js"
 
 const divisionSchema = z.object({
   id: z.string().trim().min(1).max(120),
@@ -52,11 +53,17 @@ function handleError(error: unknown, response: Parameters<import("express").Requ
 
 export const tournamentRouter = Router()
 
-tournamentRouter.get("/tournaments", async (_request, response, next) => {
+tournamentRouter.get("/tournaments", async (request, response, next) => {
   try {
     const prisma = database(response)
     if (!prisma) return
-    response.json({ tournaments: await listTournaments(prisma) })
+    const page = readPagination(request.query as Record<string, unknown>)
+    const result = await listTournaments(prisma, {
+      ...page,
+      status: typeof request.query.status === "string" ? request.query.status : undefined,
+      search: typeof request.query.search === "string" ? request.query.search : undefined,
+    })
+    response.json({ tournaments: result.items, pagination: result.pagination })
   } catch (error) { handleError(error, response, next) }
 })
 

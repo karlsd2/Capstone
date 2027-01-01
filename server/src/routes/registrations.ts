@@ -4,6 +4,7 @@ import { requireRole } from "../auth/roleAccess.js"
 import { getPrismaClient } from "../lib/prisma.js"
 import { createTournamentRegistration, listAthleteRegistrations, listOfficialRegistrations, listTeamRegistrations, removeTournamentRegistration } from "../registration/registrationService.js"
 import { createNotification, recordActivity } from "../notifications/notificationService.js"
+import { readPagination } from "../http/pagination.js"
 
 const registrationSchema = z.object({
   tournamentId: z.string().trim().min(1).max(120),
@@ -65,7 +66,9 @@ registrationRouter.get("/teams/:id/registrations", requireRole("HEAD_COACH", "AS
     if (!prisma) return
     const teamId = Number.parseInt(String(request.params.id), 10)
     if (!Number.isInteger(teamId) || teamId < 1) return response.status(400).json({ error: "Invalid team id" })
-    response.json({ registrations: await listTeamRegistrations(prisma, request.session.accountId as string, teamId) })
+    const page = readPagination(request.query as Record<string, unknown>)
+    const result = await listTeamRegistrations(prisma, request.session.accountId as string, teamId, page)
+    response.json({ registrations: result.items, pagination: result.pagination })
   } catch (error) { handleError(error, response, next) }
 })
 
@@ -73,11 +76,13 @@ registrationRouter.get("/registrations", requireRole("OFFICIAL", "SYSTEM_ADMIN")
   try {
     const prisma = database(response)
     if (!prisma) return
-    response.json({ registrations: await listOfficialRegistrations(prisma, {
+    const page = readPagination(request.query as Record<string, unknown>)
+    const result = await listOfficialRegistrations(prisma, {
       tournamentId: typeof request.query.tournamentId === "string" ? request.query.tournamentId : undefined,
       status: typeof request.query.status === "string" ? request.query.status : undefined,
       search: typeof request.query.search === "string" ? request.query.search : undefined,
-    }) })
+    }, page)
+    response.json({ registrations: result.items, pagination: result.pagination })
   } catch (error) { handleError(error, response, next) }
 })
 
@@ -85,7 +90,9 @@ registrationRouter.get("/athletes/me/registrations", requireRole("ATHLETE"), asy
   try {
     const prisma = database(response)
     if (!prisma) return
-    response.json({ registrations: await listAthleteRegistrations(prisma, request.session.accountId as string) })
+    const page = readPagination(request.query as Record<string, unknown>)
+    const result = await listAthleteRegistrations(prisma, request.session.accountId as string, page)
+    response.json({ registrations: result.items, pagination: result.pagination })
   } catch (error) { handleError(error, response, next) }
 })
 

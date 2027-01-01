@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from "@prisma/client"
+import { pagination, type Pagination } from "../http/pagination.js"
 
 export type ActivityInput = {
   actorAccountId?: string
@@ -23,13 +24,18 @@ export async function createNotification(
   return prisma.notification.create({ data: input })
 }
 
-export async function listNotifications(prisma: PrismaClient, accountId: string, unreadOnly = false) {
-  const rows = await prisma.notification.findMany({
-    where: { accountId, ...(unreadOnly ? { readAt: null } : {}) },
-    orderBy: { createdAt: "desc" },
-    take: 100,
-  })
-  return rows.map(row => ({
+export async function listNotifications(prisma: PrismaClient, accountId: string, unreadOnly = false, options: Pagination = { page: 1, pageSize: 20, skip: 0 }) {
+  const where = { accountId, ...(unreadOnly ? { readAt: null } : {}) }
+  const [total, rows] = await Promise.all([
+    prisma.notification.count({ where }),
+    prisma.notification.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: options.skip,
+      take: options.pageSize,
+    }),
+  ])
+  return { items: rows.map(row => ({
     id: row.id,
     title: row.title,
     message: row.message,
@@ -39,7 +45,7 @@ export async function listNotifications(prisma: PrismaClient, accountId: string,
     readAt: row.readAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     read: Boolean(row.readAt),
-  }))
+  })), pagination: pagination(options.page, options.pageSize, total) }
 }
 
 export async function markNotificationRead(prisma: PrismaClient, accountId: string, id: string) {
@@ -55,7 +61,7 @@ export async function markAllNotificationsRead(prisma: PrismaClient, accountId: 
   return result.count
 }
 
-export async function listActivityLogs(prisma: PrismaClient, options: { category?: string; categories?: string[]; query?: string; limit?: number } = {}) {
+export async function listActivityLogs(prisma: PrismaClient, options: { category?: string; categories?: string[]; query?: string; limit?: number; pagination?: Pagination } = {}) {
   const query = options.query?.trim()
   const where: Prisma.ActivityLogWhereInput = {
     ...(options.category ? { category: options.category } : options.categories?.length ? { category: { in: options.categories } } : {}),
@@ -66,8 +72,13 @@ export async function listActivityLogs(prisma: PrismaClient, options: { category
       { details: { contains: query, mode: "insensitive" } },
     ] } : {}),
   }
-  const rows = await prisma.activityLog.findMany({ where, orderBy: { createdAt: "desc" }, take: Math.min(options.limit ?? 200, 500) })
-  return rows.map(row => ({
+  const page = options.pagination
+  const take = page?.pageSize ?? Math.min(options.limit ?? 200, 500)
+  const [total, rows] = await Promise.all([
+    prisma.activityLog.count({ where }),
+    prisma.activityLog.findMany({ where, orderBy: { createdAt: "desc" }, skip: page?.skip, take }),
+  ])
+  return { items: rows.map(row => ({
     id: row.id,
     actorName: row.actorName,
     action: row.action,
@@ -77,5 +88,5 @@ export async function listActivityLogs(prisma: PrismaClient, options: { category
     targetLabel: row.targetLabel,
     details: row.details,
     createdAt: row.createdAt.toISOString(),
-  }))
+  })), pagination: pagination(page?.page ?? 1, (page?.pageSize ?? take) as 10 | 20 | 50, total) }
 }
