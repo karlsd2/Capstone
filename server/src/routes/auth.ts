@@ -3,6 +3,7 @@ import { z } from "zod"
 import { authenticateAccount, createAthleteAccount, accountRoles } from "../auth/authService.js"
 import { requireAuthentication } from "../auth/roleAccess.js"
 import { getPrismaClient } from "../lib/prisma.js"
+import { recordActivity } from "../notifications/notificationService.js"
 
 const loginSchema = z.object({
   email: z.string().trim().email(),
@@ -53,6 +54,19 @@ authRouter.post("/login", async (request, response, next) => {
     await regenerateSession(request)
     request.session.accountId = account.id
     request.session.activeRole = account.roles.length === 1 ? account.roles[0] : undefined
+
+    const prisma = getPrismaClient()
+    if (prisma) {
+      await recordActivity(prisma, {
+        actorAccountId: account.id,
+        actorName: account.fullName,
+        action: "Signed in",
+        category: "authentication",
+        targetType: "account",
+        targetId: account.id,
+        targetLabel: account.email,
+      })
+    }
 
     response.json({
       account: { id: account.id, email: account.email, fullName: account.fullName },

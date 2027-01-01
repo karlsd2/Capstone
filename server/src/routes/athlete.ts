@@ -13,6 +13,7 @@ import {
   withdrawJoinRequest,
   type AthleteRequestDecision,
 } from "../athlete/athleteService.js"
+import { createNotification, recordActivity } from "../notifications/notificationService.js"
 
 const profileSchema = z.object({
   fullName: z.string().trim().min(2).max(100).optional(),
@@ -83,6 +84,10 @@ athleteRouter.post("/teams/:id/join-requests", requireRole("ATHLETE"), async (re
     const teamId = teamIdFrom(String(request.params.id))
     const input = joinRequestSchema.parse(request.body ?? {})
     const joinRequest = await createJoinRequest(prisma, request.session.accountId as string, teamId, input.message)
+    const actor = await prisma.userAccount.findUnique({ where: { id: request.session.accountId as string }, select: { fullName: true } })
+    await recordActivity(prisma, { actorAccountId: request.session.accountId as string, actorName: actor?.fullName ?? "Athlete", action: "Submitted team join request", category: "team_membership", targetType: "team_join_request", targetId: joinRequest.id, targetLabel: joinRequest.team.name })
+    const coaches = await prisma.teamMembership.findMany({ where: { teamId, status: "ACTIVE", designation: "HEAD_COACH" }, select: { accountId: true } })
+    await Promise.all(coaches.map(coach => createNotification(prisma, { accountId: coach.accountId, title: "New athlete join request", message: `${joinRequest.athlete.fullName} requested to join ${joinRequest.team.name}.`, category: "team_membership", link: "/join-requests" })))
     response.status(201).json({ request: joinRequest })
   } catch (error) { handleError(error, response, next) }
 })
@@ -111,6 +116,9 @@ athleteRouter.patch("/athlete-team-requests/:id/decision", requireRole("HEAD_COA
     if (!prisma) return
     const input = decisionSchema.parse(request.body)
     const joinRequest = await decideJoinRequest(prisma, request.session.accountId as string, String(request.params.id), input.decision as AthleteRequestDecision, input.remarks)
+    const actor = await prisma.userAccount.findUnique({ where: { id: request.session.accountId as string }, select: { fullName: true } })
+    await recordActivity(prisma, { actorAccountId: request.session.accountId as string, actorName: actor?.fullName ?? "Head Coach", action: `${input.decision === "APPROVED" ? "Approved" : "Rejected"} athlete join request`, category: "team_membership", targetType: "team_join_request", targetId: joinRequest.id, targetLabel: joinRequest.athlete.fullName, details: input.remarks })
+    await createNotification(prisma, { accountId: joinRequest.athlete.id, title: `Team join request ${input.decision === "APPROVED" ? "approved" : "rejected"}`, message: input.remarks || `${joinRequest.team.name} reviewed your team request.`, category: "team_membership", link: "/my-team" })
     response.json({ request: joinRequest })
   } catch (error) { handleError(error, response, next) }
 })

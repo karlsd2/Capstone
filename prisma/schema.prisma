@@ -96,6 +96,8 @@ model UserAccount {
   tournamentRegistrationReviews    RegistrationRemovalHistory[] @relation("RegistrationRemovalOfficial")
   organizedTournaments             Tournament[]                 @relation("TournamentOrganizer")
   competitionArtifactsUpdated      CompetitionArtifact[]        @relation("CompetitionArtifactUpdater")
+  notifications                    Notification[]
+  activityLogs                     ActivityLog[]                @relation("ActivityActor")
 
   @@index([status])
   @@map("user_accounts")
@@ -111,6 +113,41 @@ model RoleAssignment {
   @@unique([accountId, role])
   @@index([role])
   @@map("role_assignments")
+}
+
+model Notification {
+  id        String      @id @default(cuid())
+  accountId String
+  title     String      @db.VarChar(160)
+  message   String      @db.VarChar(2000)
+  category  String      @db.VarChar(50)
+  link      String?     @db.VarChar(180)
+  metadata  Json?
+  readAt    DateTime?
+  createdAt DateTime    @default(now())
+  account   UserAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model ActivityLog {
+  id              String       @id @default(cuid())
+  actorAccountId  String?
+  actorName       String       @db.VarChar(100)
+  action          String       @db.VarChar(160)
+  category        String       @db.VarChar(50)
+  targetType      String?      @db.VarChar(50)
+  targetId        String?
+  targetLabel     String?      @db.VarChar(180)
+  details         String?      @db.VarChar(2000)
+  metadata        Json?
+  createdAt       DateTime     @default(now())
+  actor           UserAccount? @relation("ActivityActor", fields: [actorAccountId], references: [id], onDelete: SetNull)
+
+  @@index([category, createdAt])
+  @@index([actorAccountId, createdAt])
+  @@map("activity_logs")
 }
 
 // Managed by connect-pg-simple for Express sessions. Keeping the table in the

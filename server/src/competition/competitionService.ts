@@ -1,4 +1,5 @@
 import type { CompetitionArtifactKind, Prisma, PrismaClient } from "@prisma/client"
+import { recordActivity } from "../notifications/notificationService.js"
 
 export type CompetitionArtifactInput = {
   scopeKey: string
@@ -82,6 +83,17 @@ export async function saveCompetitionArtifact(
       publishedAt: shouldPublish ? new Date() : null,
     },
   })
+  const actor = await prisma.userAccount.findUnique({ where: { id: updatedBy }, select: { fullName: true } })
+  await recordActivity(prisma, {
+    actorAccountId: updatedBy,
+    actorName: actor?.fullName ?? "Tournament staff",
+    action: shouldPublish ? `Published ${input.kind.toLowerCase().replaceAll("_", " ")}` : `Saved ${input.kind.toLowerCase().replaceAll("_", " ")}`,
+    category: "competition",
+    targetType: "competition_artifact",
+    targetId: artifact.id,
+    targetLabel: input.scopeKey,
+    details: shouldPublish ? "Published competition data is available to the guest view." : "Competition work remains in the official workspace.",
+  })
   return serialize(artifact)
 }
 
@@ -89,5 +101,12 @@ export async function deleteCompetitionArtifact(prisma: PrismaClient, scopeKey: 
   const artifact = await prisma.competitionArtifact.findUnique({ where: { scopeKey_kind: { scopeKey, kind } } })
   if (!artifact) return false
   await prisma.competitionArtifact.delete({ where: { id: artifact.id } })
+  await recordActivity(prisma, {
+    actorName: "Tournament staff",
+    action: `Deleted ${kind.toLowerCase().replaceAll("_", " ")}`,
+    category: "competition",
+    targetType: "competition_artifact",
+    targetLabel: scopeKey,
+  })
   return true
 }

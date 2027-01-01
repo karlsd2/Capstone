@@ -304,7 +304,8 @@ export default function App() {
         )}
         {viewMode === "admin" && user?.role === "admin" && (
           <AdminDashboard teams={teams} applications={applications} setApplications={setApplications}
-            onSaveTeam={saveTeam} user={user} onLogout={handleLogout} onRoleSwitch={handleRoleSwitch} />
+            onSaveTeam={saveTeam} user={user} onLogout={handleLogout} onRoleSwitch={handleRoleSwitch}
+            apiEnabled={Boolean(user.apiRoles?.includes("SYSTEM_ADMIN"))} />
         )}
         {viewMode === "coach" && user && (
           <CoachDashboard
